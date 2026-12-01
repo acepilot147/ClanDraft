@@ -15,6 +15,8 @@ SHOTS = os.path.join(ROOT, 'sources', 'vak_screenshots')
 MANIFEST = os.path.join(SHOTS, 'manifest.csv')
 STATS = ('kills', 'deaths', 'dmg', 'heals', 'assists', 'caps', 'points')
 INFERRED_MAP_SOURCES = {'sol_victories'}      # sources whose map was inferred (shout pairing) rather than recorded
+MAP_FROM_BOARD_SOURCES = {'sol_events'}       # sources with no map hint at all: the board layout decides (hardpoint boards are Warehouse)
+BOARD_MAP = {'ordana': 'Ordana', 'skydock': 'Skydock', 'hp_red_blue': 'Warehouse', 'hp_mvp': 'Warehouse'}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -67,7 +69,8 @@ CREATE TABLE IF NOT EXISTS ratings (
 """
 
 
-MIGRATIONS = [('ratings', 'ovr_warehouse', 'REAL'), ('ratings', 'ovr_docks', 'REAL'), ('ratings', 'ovr_ordana', 'REAL'),
+MIGRATIONS = [
+    ('games', 'leader', 'TEXT'), ('games', 'leader_key', 'TEXT'),      # the event host (raw as reported; resolved to a player key)('ratings', 'ovr_warehouse', 'REAL'), ('ratings', 'ovr_docks', 'REAL'), ('ratings', 'ovr_ordana', 'REAL'),
               ('z_scores', 'lobby_z', 'REAL'), ('ratings', 'z_sos', 'REAL'), ('ratings', 'ovr_unadj', 'REAL'),
               ('ratings', 'zs_warehouse', 'REAL'), ('ratings', 'zs_docks', 'REAL'), ('ratings', 'zs_ordana', 'REAL'),
               # 2026-10-23: second image source (RoA / Skydock) and a points column
@@ -211,12 +214,16 @@ def import_discord_manifest(con):
     the map json are skipped. Posts in a victories channel are wins for the posting clan (--own names it)."""
     name, man, chan = _arg('--source'), _arg('--manifest'), _arg('--channel')
     fixed_map = _arg('--map'); map_json = json.load(open(_arg('--map-json'))) if _arg('--map-json') else None
-    own = _arg('--own', '')
+    own = _arg('--own', ''); result = _arg('--result', 'Win')                    # --map board: no map hint, the layout decides at build time; --result "" for a channel that posts losses too
+    if fixed_map == 'board':
+        fixed_map = ''
     base_dir = os.path.relpath(os.path.dirname(os.path.abspath(man)), ROOT).replace('\\', '/')
     rows = []
     for r in csv.DictReader(open(man, newline='', encoding='utf-8')):
         mp = fixed_map or (map_json or {}).get(r['message_id'])
-        if not mp:
+        if not mp and fixed_map is None:
+            continue
+        if r.get('status') and r['status'] != 'ok':
             continue
         text = r['content'] or ''
         m = re.search(r'(?:\bv\.?|\bvs\.?)\s+(.+?)\s*(?:@|\(|\||$)', text, re.I)
@@ -231,7 +238,7 @@ def import_discord_manifest(con):
         else:
             opp, typ = '', ''
         rows.append(dict(file=r['file'], sha256=r['sha256'], width=r['width'] or 0, height=r['height'] or 0, bytes=r['bytes'] or 0,
-                         date=(r['timestamp'] or '')[:10], map=mp, type=typ, clan=opp, leader=r['author'] or '', result='Win',
+                         date=(r['timestamp'] or '')[:10], map=mp or '', type=typ, clan=opp, leader=r['author'] or '', result=result,
                          ref=r['message_id'], link_no=1, url=f"https://discord.com/channels/@me/{chan}/{r['message_id']}",
                          image_url=r['url'], status=r['status'], provenance=f"post={text[:200]}"))
     import_images(con, name, 'discord_channel', man, f'Discord channel {chan}; exported/downloaded by sources/discord_fetch.py', base_dir, rows)
@@ -396,10 +403,42 @@ def mark_content_duplicates(con):
     return len(dropped)
 
 
+def leader_resolver(con):
+    """Map the reported event host (a Roblox name in the VAK log and the RoA registry, a Discord username for Sol posts)
+    to a player key: exact handle or canonical name after dropping Discord's trailing dots / underscores, else None. A
+    host that cannot be matched stays as text on the game and credits nobody."""
+    keys = {}
+    for r in con.execute('SELECT handle_key, handle, canonical FROM handle_resolutions').fetchall():
+        name = r['canonical'] or r['handle']
+        keys.setdefault(r['handle_key'], name)
+        keys.setdefault(name.strip().lower(), name)
+    hosts = {}                                              # hand decisions: Discord host name -> Roblox name (DiscordHosts.csv, a_cemaster's call)
+    hp = os.path.join(ROOT, 'DiscordHosts.csv')
+    if os.path.exists(hp):
+        for r in csv.DictReader(open(hp, newline='', encoding='utf-8-sig')):
+            if (r.get('discord') or '').strip() and (r.get('roblox') or '').strip():
+                hosts[r['discord'].strip().lower()] = r['roblox'].strip()
+    def norm(s):
+        return re.sub(r'[^a-z0-9_]', '', s.strip().lower())
+    def resolve(raw):
+        k = raw.strip().lower()
+        if k in hosts:
+            return keys.get(hosts[k].lower(), hosts[k])
+        if k in keys:
+            return keys[k]
+        k2 = norm(raw).strip('_.')
+        for cand in (k2, k2.rstrip('0123456789'), k2.replace('_', '')):
+            if cand and cand in keys:
+                return keys[cand]
+        return None
+    return resolve
+
+
 def build_games(con):
     """Rebuild games/teams/player_games from the best transcription of every image, across all image sources."""
     srcs = [r[0] for r in con.execute("SELECT source_id FROM sources WHERE kind!='repo' AND source_id IN (SELECT DISTINCT source_id FROM images)").fetchall()]
     names = {r[0]: r[1] for r in con.execute('SELECT source_id, name FROM sources').fetchall()}
+    resolve_leader = leader_resolver(con)
     for src in srcs:
         retire_runs(con, src)
         con.execute('DELETE FROM player_games WHERE game_id IN (SELECT game_id FROM games WHERE source_id=?)', (src,))
@@ -418,6 +457,10 @@ def build_games(con):
         # an Ordana or Docks layout is unmistakable and wins; a RED/BLUE hardpoint board assigned to Ordana/Docks means
         # the pairing was wrong and the hardpoint map is unknown, so the game is left out.
         mp = img['audit_map']; fmt = d.get('format_family') or ''
+        if names[src] in MAP_FROM_BOARD_SOURCES:
+            mp = BOARD_MAP.get(fmt) or ('Docks' if fmt.startswith('docks') else None)
+            if not mp:
+                recon[f'{fmt}->dropped (no map hint, layout not decisive)'] += 1; continue
         if names[src] in INFERRED_MAP_SOURCES:
             if fmt == 'ordana' and mp != 'Ordana':
                 recon[f'{mp}->Ordana'] += 1; mp = 'Ordana'
@@ -433,11 +476,12 @@ def build_games(con):
             totals += [tm['totals'].get('kills'), tm['totals'].get('dmg')]
         fp = fingerprint(mp, handles, totals)
         dup = con.execute('SELECT game_id FROM games WHERE fingerprint=? AND duplicate_of IS NULL', (fp,)).fetchone()
+        leader = (img['audit_leader'] or '').strip()
         cur = con.execute('''INSERT INTO games(source_id,image_id,transcription_id,ext_id,map,date,event_type,opp_clan,format,banner,
-                             score_left,score_right,match_time,verified_status,fingerprint,duplicate_of,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                             score_left,score_right,match_time,verified_status,fingerprint,duplicate_of,notes,leader,leader_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
                           (src, img['image_id'], t['transcription_id'], (f"L{img['audit_line']}" if names[src] == 'vak_audit_log' else f"{names[src]}:{img['audit_line']}"), mp, img['audit_date'],
-                           img['audit_type'], clean_clan(img['audit_clan']), d.get('format_family'), d.get('banner_text'), *trusted_scores(img['audit_map'], d.get('score_left'), d.get('score_right')),
-                           d.get('match_time'), t['status'], fp, dup[0] if dup else None, d.get('notes')))
+                           img['audit_type'], clean_clan(img['audit_clan']), d.get('format_family'), d.get('banner_text'), *trusted_scores(img['audit_map'] or mp, d.get('score_left'), d.get('score_right')),
+                           d.get('match_time'), t['status'], fp, dup[0] if dup else None, d.get('notes'), leader or None, resolve_leader(leader) if leader else None))
         game_id = cur.lastrowid
         checks = json.loads(t['checks_json'] or '{}')
         for i, tm in enumerate(d['teams']):
@@ -458,6 +502,8 @@ def build_games(con):
     con.commit()
     dups = con.execute('SELECT count(*) FROM games WHERE duplicate_of IS NOT NULL').fetchone()[0]
     print(f'games built from transcriptions: {n} across {len(srcs)} sources (duplicates of an earlier capture: {dups}, of which {cdups} same boards from a second screenshot)')
+    led = con.execute('SELECT count(*), count(leader_key) FROM games WHERE leader IS NOT NULL AND duplicate_of IS NULL').fetchone()
+    print(f'event leaders: {led[0]} games name a host, {led[1]} resolved to a player')
     if recon:
         print('map reconciliation from board format:', dict(recon))
 

@@ -1,6 +1,6 @@
 """Render an explainer animation: how one player's scoreboard rows become a z, a rating, an OVR, and how two teams'
 ratings become a win probability and a projected score. Every number on screen is read from raids.sqlite and the
-fitted models embedded in ratings.html, so the film always matches the live page.
+fitted models in predict_data.json, so the film always matches the live tab.
 
 usage: python -I raid_explain_anim.py magnetpilot147 --game 1980 --out sources/explainers/magnetpilot147_ovr.mp4
        python -I raid_explain_anim.py magnetpilot147 --game 1980 --preview DIR     # a few PNG frames per scene
@@ -41,9 +41,8 @@ def fmt_int(v): return f'{int(round(v)):,}'
 
 # ---------------------------------------------------------------- data
 def load(player, game_id, label):
-    page = open(os.path.join(ROOT, 'ratings.html'), encoding='utf-8').read()
-    grab = lambda name: json.loads(re.search(r'var ' + name + r' = (\{.*?\});\n', page).group(1))
-    OUTCOME, MAPSTATS, RUNS = grab('OUTCOME'), grab('MAPSTATS'), grab('RUNS')
+    bundle = json.load(open(os.path.join(ROOT, 'predict_data.json'), encoding='utf-8'))      # written by raid_ratings_page.py
+    OUTCOME, MAPSTATS, RUNS = bundle['outcome'], bundle['mapstats'], bundle['runs']
     run = RUNS[label]; run_id = run['run_id']
     con = sqlite3.connect('file:' + os.path.join(ROOT, 'raids.sqlite').replace('\\', '/') + '?mode=ro', uri=True); con.row_factory = sqlite3.Row
     rating = con.execute('SELECT * FROM ratings WHERE run_id=? AND player_key=?', (run_id, player)).fetchone()

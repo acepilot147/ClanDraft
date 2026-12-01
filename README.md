@@ -4,7 +4,7 @@ Two self-contained static pages for browsing clan/player draft data.
 
 - `index.html` - Clan Draft roster roller, plus the Gauntlet: a 30-day scrim/raid calendar simulated against your locked roster.
 - `list.html` - Player rankings, sourced from `CombinedLists.csv`.
-- `ratings.html` - Raid ratings computed from scoreboard data alone (`raids.sqlite`; regenerate with `python -I raid_ratings_page.py`), with player profiles and a board scanner.
+- `ratings.html` - redirects to the STATS ELO tab of index.html (the data-only ratings used to live here).
 
 Both pages embed their data inline, so no build step or server-side code is required.
 
@@ -44,38 +44,6 @@ continuously and resumes where it left off. Set `DEBUG_HTTP=1` to trace every re
 
 Treat the output as leads, not conclusions, and record confirmed aliases by hand in `ALIASES.md`.
 
-## Board scanner
-
-The "Scan a board" tab in `ratings.html` sends a screenshot to a small proxy (`scan-proxy/server.js`) that holds the
-Anthropic API key and asks Claude for the printed rows; the page then resolves names and looks up ratings and
-projections deterministically. A read name is snapped to the nearest handle the database has seen on a board, under an
-edit distance that treats look-alike glyphs (I/l/1, O/0, S/5, B/8, Z/2) as nearly free and similar shapes as half an
-edit, so one or two misread characters do not turn a regular into an unrated player; the row shows how the name was
-matched (look-alike, regular, prefix, nearest). The same code lives in the bot as `agentic/namematch.py`.
-
-On Docks and Skydock the two sides are different populations (Skydock defenders average about 0.4 z below the global
-mean, attackers about 0.15 below), so a scan rates each player from their record in that role when they have one
-(shrunk toward that side's average; `n_da`/`z_da`/`ovr_da` and friends in the rows), else on the map, else overall, and
-an unknown player counts as that side's average rather than the global one. The win and score models are fitted on the
-same definition. The key never reaches the browser. The proxy is the second service in `render.yaml`
-(`clandraft-scan`); set `ANTHROPIC_API_KEY` for it in the Render dashboard. It caps reads per address per hour.
-To run it locally for a page opened from disk:
-
-    ANTHROPIC_API_KEY=... node scan-proxy/server.js      # listens on 8787; the page tries it after the Render URL
-
-`raid_ratings_page.py` also writes `predict_data.json`: the scan tab's inputs (per-era player rows, the handle-to-name
-map, per-map baselines, the fitted outcome models) for consumers outside the page. The Avian Discord bot's `!predict`
-command (`agentic/predict.py` in that project) is a port of the scan tab over this file, so the two give the same
-numbers; after a rebuild the bot picks the new file up by itself (it is re-read when its mtime changes). `!predictfull`
-adds a one-standard-deviation error bar to every number (the fitted models' coefficient covariances and residual spread
-are exported for that). To fix a misread, reply to either result with the same command and the fix in your own words
-(`!predict STIBS2900 is STIPS2000`, `!predict remove the last avian`, `!predict add Kuurb to team 2`, `!predict look at
-the 4th imperialist again`): the model gets the note, the earlier read and the original screenshot, edits the read, and
-the game is re-projected with a `corrected:` footer listing what changed. `!predict docks` in reply re-projects the
-same board on another map, and `!predictfull` in reply adds the error bars without a new read. `!ovr` with a
-screenshot (or `!ovr name1 name2 ...`) skips the projection and lists each player's overall OVR, games and clan with a
-mean per team; it takes the same reply corrections, and `!predict` in reply to an `!ovr` result projects that board.
-
 ## Visit counts
 
 Each page pings a free anonymous hit counter ([hits.sh](https://hits.sh), no account) on load, keyed by the
@@ -98,10 +66,11 @@ This repo includes a `render.yaml` blueprint for a static site with no build com
 
 ## STATS ELO tab (index.html)
 
-The STATS ELO tab on index.html shows the data-only rating (raid_score.py over raids.sqlite, the same numbers as
-ratings.html) plus an event counter, without the screenshot reader. Its data lives in two marked blocks in index.html
-(`var STATS_ELO = ...; /* /STATS_ELO */` and `var STATS_META = ...; /* /STATS_META */`) that `python raid_ratings_page.py`
-rewrites whenever it rebuilds ratings.html; generate.js only rewrites PLAYERS / ROWS and leaves these blocks alone.
-Events count every board a player stands on in the era, scored or not, by type (Defense, Raid, Scrimmage, Defense
-Training, other); W-L is their record on two-sided boards that carry both scores. Profiles, boards and the scan tool
-stay on ratings.html.
+The STATS ELO tab on index.html is the data-only rating (raid_score.py over raids.sqlite) plus an event counter.
+`python raid_ratings_page.py` writes its data: two marked blocks in index.html (`var STATS_ELO = ...; /* /STATS_ELO */`
+and `var STATS_META = ...; /* /STATS_META */`, which generate.js leaves alone), `stats_detail.js` (every scored game and
+every board, loaded by the tab the first time a profile is opened), `predict_data.json` for the Avian bot, and the
+`ratings.html` redirect. Click a row for the player's profile (games on the rating scale, per-map lanes, the game list),
+then any game for its full board. Events count every board a player stands on in the era, scored or not, by type
+(Defense, Raid, Scrimmage, Defense Training, other); W-L is their record on two-sided boards that carry both scores;
+Led counts the events they hosted. There is no screenshot reader on the site; the Avian bot's `!predict` is the only one.
