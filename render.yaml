@@ -7,3 +7,7 @@ services:
     buildCommand: "rm -rf RaidStats.csv Games.csv NudgeReport.csv Screenshots raids.sqlite raids.sqlite-wal raids.sqlite-shm"
     staticPublishPath: .
     pullRequestPreviewsEnabled: false
+    # raids.sqlite is stored in Git LFS and is not part of the site: skip the download on deploy.
+    envVars:
+      - key: GIT_LFS_SKIP_SMUDGE
+        value: "1"
