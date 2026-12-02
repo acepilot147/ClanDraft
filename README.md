@@ -79,7 +79,9 @@ Led counts the events they hosted. There is no screenshot reader on the site; th
 
 The film on the HOW IT WORKS tab is rendered from the database by `raid_explain_anim.py` (matplotlib + ffmpeg, H.264):
 
-    python -I raid_explain_anim.py magnetpilot147 --game 1980 --mode site --out explainer.mp4
+    python -I raid_explain_anim.py magnetpilot147 --game <game_id> --mode site --out explainer.mp4
+
+(game ids change whenever `build-games` runs; the example is magnetpilot147's Skydock board of 2026-08-21.)
 
 `--mode site` keeps the rating chain (one game, every game, room strength, OVR, how a rating settles over games, the
 chain) and leaves out the win-probability and score scenes. It writes `explainer.json` (chapters) beside the film;
