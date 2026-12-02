@@ -564,7 +564,7 @@ def render(D, ex, hist, out, path, fps=FPS):
     import imageio_ffmpeg
     plt.rcParams['animation.ffmpeg_path'] = imageio_ffmpeg.get_ffmpeg_exe()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    writer = FFMpegWriter(fps=fps, codec='libx264', bitrate=-1, extra_args=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-crf', '23' if MODE == 'site' else '19', '-preset', 'medium'])
+    writer = FFMpegWriter(fps=fps, codec='libx264', bitrate=-1, extra_args=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-crf', '17' if MODE == 'site' else '19', '-preset', 'medium'])
     fig = plt.figure(figsize=(W, H), dpi=DPI)
     total = sum(int((d + HOLD) * fps) for _, d in SCENES); done = 0
     with writer.saving(fig, path, DPI):
@@ -609,7 +609,7 @@ def main():
     global MODE, SCENES, DPI
     MODE = a.mode
     if MODE == 'site':
-        SCENES = SCENES_SITE; DPI = 80        # 1280x720
+        SCENES = SCENES_SITE; DPI = 160       # 2560x1440: the site player is up to 1100 CSS px wide, so 720p looked soft on dense screens
     D = load(a.player, a.game, a.run); ex, hist, out = derive(D)
     print(f"{a.player}: n={hist['n']} mean z {hist['z_mean']:+.3f} rooms {hist['lob_mean']:+.3f} adjusted {hist['y_mean']:+.3f} -> z_sos {hist['zsos']:+.4f} OVR {hist['ovr_final']:.2f} (unadjusted {hist['ovr_unadj']:.2f})")
     print(f"example game {a.game}: z {ex['zc'][ex['i']]:+.2f}; strengths A {out['sA']:+.3f} B {out['sB']:+.3f} diff {out['diff']:+.3f} P(A) {out['pA']:.3f} loser {out['loser']:.0f} actual {out['actA']}-{out['actB']}; "

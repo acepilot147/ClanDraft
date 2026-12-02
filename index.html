@@ -1297,6 +1297,13 @@
   .modal-head .pci { color: var(--muted); font-size: 11px; }
   .modal-close { all: unset; cursor: pointer; position: absolute; top: 12px; right: 16px; color: var(--muted); font-size: 18px; padding: 4px 8px; }
   .modal-close:hover { color: var(--cyan); }
+  .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+  .seg button { all: unset; cursor: pointer; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line2); border-radius: var(--radius); padding: 6px 12px; }
+  .seg button:hover, .seg button.on { color: var(--cyan); border-color: var(--cyan); }
+  .seg button[disabled] { opacity: 0.35; cursor: default; color: var(--muted); border-color: var(--line2); }
+  .seg button small { color: var(--faint); margin-left: 6px; letter-spacing: 0; }
+  .seg .seg-cmp { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); margin-left: 10px; }
+  .seg .seg-cmp b { font-size: 12px; font-weight: 700; letter-spacing: 0; }
   .back { all: unset; cursor: pointer; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; display: inline-block; }
   .back:hover { color: var(--cyan); }
   .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); margin-bottom: 14px; }
@@ -1668,10 +1675,10 @@
     </div>
     <select id="stats-era" aria-label="Era"></select>
     <select id="stats-games" aria-label="Minimum games">
-      <option value="1">1+ games</option>
-      <option value="5" selected>5+ games</option>
-      <option value="10">10+ games</option>
-      <option value="20">20+ games</option>
+      <option value="1">1+ scored games</option>
+      <option value="5" selected>5+ scored games</option>
+      <option value="10">10+ scored games</option>
+      <option value="20">20+ scored games</option>
     </select>
     <select id="stats-tier" aria-label="Filter by tier">
       <option value="">All tiers</option>
@@ -3081,7 +3088,6 @@
     { key: "ovr",   label: "OVR",       numeric: true },
     { key: "tier",  label: "Tier",      numeric: false, sortFn: function (p) { return TIER_ORDER.indexOf(p.tier); } },
     { key: "name",  label: "Name",      numeric: false },
-    { key: "games", label: "Games",     numeric: true },
     { key: "sigma", label: "\u00b1",    numeric: true },
     { key: "ev",    label: "Events",    numeric: true },
     { key: "wl",    label: "W\u2013L",  numeric: true, sortFn: function (p) { return (p.wins - p.losses) + (p.wins + p.losses) / 1e4; } },
@@ -3091,8 +3097,7 @@
     { key: "ovr_s", label: "Skydock",   numeric: true, sortFn: statsMapSort("ovr_s") },
     { key: "led",   label: "Led",       numeric: true },
     { key: "last",  label: "Last game", numeric: true },
-    { key: "clan",  label: "Clan",      numeric: false },
-    { key: "id",    label: "ID",        numeric: false }
+    { key: "clan",  label: "Clan",      numeric: false }
   ];
   var statsSortKey = "ovr", statsSortDir = -1;
   var sEls = {
@@ -3126,12 +3131,7 @@
     sEls.strip.innerHTML = tiles.map(function (t) {
       return '<div class="team-stat"><span class="lbl">' + t[0] + '</span><span class="val">' + t[1] + (t[2] ? "<small>" + esc(t[2]) + "</small>" : "") + "</span></div>";
     }).join("");
-    sEls.note.innerHTML = "OVR here comes from scoreboard data only, no hand rating: each game's kills and damage are z-scored within the lobby, " +
-      "averaged per player, shrunk toward the mean by the data's own noise ratio and adjusted for the strength of the rooms played in. " +
-      "<b>" + (m.ovr_mean || 80) + "</b> is the average lobby participant, <b>" + (m.ovr_sd || 6) + "</b> points is one between-player spread, capped at <b>" + (m.ovr_cap || 96) + "</b>. " +
-      "Map columns apply the same formula to that map's games alone, with the game count beside each. <b>&plusmn;</b> is the rating's standard error; dimmed rows have under 5 games. " +
-      "<b>Events</b> counts every board a player stands on in the era, scored or not (hover for the split by type); <b>W&ndash;L</b> is their record on boards that carry both scores; " +
-      "<b>Led</b> the events they hosted. Click a row for the player's profile, then any game for its full board.";
+    sEls.note.innerHTML = "<b>" + (m.ovr_mean || 80) + "</b> is the average player, <b>" + (m.ovr_cap || 96) + "</b> is the cap. Click a player to see their games.";
   }
   function statsFilter() {
     var q = sEls.search.value.trim().toLowerCase(), era = sEls.era.value, min = Number(sEls.games.value) || 1, tier = sEls.tier.value;
@@ -3177,7 +3177,7 @@
   }
   function renderStatsBody(rows) {
     if (!rows.length) {
-      sEls.body.innerHTML = '<tr><td colspan="16"><div class="empty-state">No players match these filters</div></td></tr>';
+      sEls.body.innerHTML = '<tr><td colspan="14"><div class="empty-state">No players match these filters</div></td></tr>';
       return;
     }
     var html = "";
@@ -3189,17 +3189,15 @@
       html += '<td class="ovr" style="color:' + color + '">' + p.ovr.toFixed(1) + "</td>";
       html += '<td class="tier"><span class="tier-pill" style="color:' + color + '">' + esc(p.tier) + "</span></td>";
       html += '<td class="name">' + esc(p.name) + "</td>";
-      html += '<td class="num">' + p.games + "</td>";
       html += '<td class="num">' + (p.sigma === null || p.sigma === undefined ? "\u2014" : p.sigma.toFixed(1)) + "</td>";
-      html += '<td class="num" title="' + esc(evTitle) + '">' + p.ev + "</td>";
+      html += '<td class="num" title="' + esc(evTitle + " \u00b7 " + p.games + " scored") + '">' + p.ev + "</td>";
       html += '<td class="num wl">' + (p.wl || "\u2014") + "</td>";
       [["ovr_d", "d"], ["ovr_w", "w"], ["ovr_o", "o"], ["ovr_s", "s"]].forEach(function (m) {
-        html += '<td class="num">' + (p[m[0]] === null || p[m[0]] === undefined ? '<span class="n">\u2014</span>' : p[m[0]].toFixed(1) + '<span class="n">' + p[m[1]] + "</span>") + "</td>";
+        html += '<td class="num">' + (p[m[0]] === null || p[m[0]] === undefined ? '<span class="n">\u2014</span>' : '<span style="color:' + tierColor(tierOf(p[m[0]])) + '">' + p[m[0]].toFixed(1) + '</span><span class="n">' + p[m[1]] + "</span>") + "</td>";
       });
       html += '<td class="num">' + (p.led || "") + "</td>";
       html += '<td class="num">' + esc(p.last || "\u2014") + "</td>";
       html += '<td class="clan' + (p.clan ? "" : " empty") + '">' + (p.clan ? esc(p.clan) : "\u2014") + "</td>";
-      html += '<td class="id ' + esc(p.id || "") + '">' + esc(p.id || "") + "</td>";
       html += "</tr>";
     });
     sEls.body.innerHTML = html;
@@ -3303,25 +3301,61 @@
   function openProfile(name, runLabel) { withDetail(function () { renderProfile(name, runLabel); }); }
   function openMatch(gid, highlight, runLabel) { withDetail(function () { renderMatch(gid, highlight, runLabel); }); }
 
+  /* Leading / not leading: a game is led when its event host is this player. The subset rating uses the map-rating formula
+     (mean lobby-adjusted value of the kept games, shrunk by n / (n + k), on the OVR scale) over the games shown. */
+  var profState = { name: "", lead: "all" };
+  function subsetRating(gs, run) {
+    var kept = gs.filter(function (g) { return !g[6]; }), n = kept.length;
+    if (!n) return null;
+    var sum = 0; kept.forEach(function (g) { sum += g[1] + g[5]; });
+    var v = run.sd_b * run.sd_b;
+    return { n: n, ovr: Math.min(run.ovr_cap, run.ovr_mean + run.ovr_sd * (sum / n) * n / (n + run.k) / run.sd_b),
+             sigma: run.ovr_sd / run.sd_b * Math.sqrt(run.var_w * v / (n * v + run.var_w)) };
+  }
   function renderProfile(name, runLabel) {
     var run = STATS_META[runLabel], p = byRun[runLabel][name.toLowerCase()];
     if (!p || !run) return;
-    var games = (GAMES[name] || []).filter(function (g) { return inEra(GAMEMETA[g[0]], run); });
-    var ci = 1.96 * p.sigma, lo = p.ovr - ci, hi = Math.min(run.ovr_cap, p.ovr + ci);
+    if (profState.name !== p.name) profState = { name: p.name, lead: "all" };
+    var lead = profState.lead, me = p.name.toLowerCase();
+    var allGames = (GAMES[name] || []).filter(function (g) { return inEra(GAMEMETA[g[0]], run); });
+    var isLed = function (g) { var m = GAMEMETA[g[0]]; return m.length > 12 && !!m[12] && String(m[12]).toLowerCase() === me; };
+    var ledGames = allGames.filter(isLed), notGames = allGames.filter(function (g) { return !isLed(g); });
+    var games = lead === "lead" ? ledGames : lead === "not" ? notGames : allGames;
+    var rLed = subsetRating(ledGames, run), rNot = subsetRating(notGames, run);
+    var q = p;                                   // what the header and the chart show: the official rating, or the subset's
+    if (lead !== "all") {
+      var r = subsetRating(games, run);
+      q = { subset: true, name: p.name, ovr: r ? r.ovr : null, sigma: r ? r.sigma : null, games: r ? r.n : 0 };
+      MAPS.forEach(function (m) {
+        var rm = subsetRating(games.filter(function (g) { return GAMEMETA[g[0]][1] === m[1]; }), run);
+        q[m[0]] = rm ? rm.n : 0; q["ovr_" + m[0]] = rm ? rm.ovr : null;
+      });
+    }
+    var has = q.ovr !== null && q.ovr !== undefined;
+    var ci = has ? 1.96 * q.sigma : 0, lo = has ? q.ovr - ci : null, hi = has ? Math.min(run.ovr_cap, q.ovr + ci) : null;
     var pAll = p.games >= 5 ? percentile(pct[runLabel].all, p.ovr) : null;
-    var color = tierColor(p.tier);
+    var color = has ? tierColor(tierOf(q.ovr)) : "var(--faint)";
     var html = '<div class="modal-head"><span class="pname">' + esc(p.name) + '</span>' +
-      '<span class="povr" style="color:' + color + '">' + p.ovr.toFixed(1) + '</span><span class="tier-pill" style="color:' + color + '">' + esc(p.tier) + '</span>' +
-      '<span class="pci">95% interval ' + fmt(lo) + ' \u2013 ' + fmt(hi) + (p.ovr + ci > run.ovr_cap ? ' (capped)' : '') + '</span></div>';
+      '<span class="povr" style="color:' + color + '">' + (has ? q.ovr.toFixed(1) : '\u2014') + '</span>' + (has ? '<span class="tier-pill" style="color:' + color + '">' + esc(tierOf(q.ovr)) + '</span>' : '') +
+      '<span class="pci">' + (lead === "lead" ? 'leading only, estimate \u00b7 ' : lead === "not" ? 'not leading only, estimate \u00b7 ' : '') +
+      (has ? '95% interval ' + fmt(lo) + ' \u2013 ' + fmt(hi) + (q.ovr + ci > run.ovr_cap ? ' (capped)' : '') : 'no scored games') + '</span></div>';
+    var segBtn = function (key, label, n) {
+      return '<button type="button" data-lead="' + key + '"' + (lead === key ? ' class="on"' : '') + (n ? '' : ' disabled') + '>' + label + '<small>' + n + '</small></button>';
+    };
+    var cmp = function (label, r) {
+      return r ? label + ' <b style="color:' + tierColor(tierOf(r.ovr)) + '">' + r.ovr.toFixed(1) + '</b>' : '';
+    };
+    html += '<div class="seg" id="lead-seg">' + segBtn("all", "All", allGames.length) + segBtn("lead", "Leading", ledGames.length) + segBtn("not", "Not leading", notGames.length) +
+      (rLed ? '<span class="seg-cmp" title="estimate: the rating formula over only those games, from all-years game values; it can differ from the official rating by a few tenths">est. ' + cmp('leading', rLed) + (rNot ? ' \u00b7 ' + cmp('not leading', rNot) : '') + '</span>' : '') + '</div>';
     html += '<div class="facts">' +
       '<span>Percentile <b>' + (pAll === null ? 'n/a (under 5 games)' : 'P' + pAll + ' \u00b7 top ' + (100 - pAll) + '%') + '</b></span>' +
-      '<span>Games <b>' + p.games + '</b></span><span>Events <b>' + p.ev + '</b></span>' + (p.led ? '<span>Led <b>' + p.led + '</b></span>' : '') +
+      '<span>Events <b>' + p.ev + ', ' + p.games + ' scored</b></span>' + (p.led ? '<span>Led <b>' + p.led + '</b></span>' : '') +
       (p.wl ? '<span>W\u2013L <b>' + p.wl + '</b></span>' : '') +
       '<span>Rating z <b>' + (p.zs > 0 ? '+' : '') + Number(p.zs).toFixed(2) + '</b></span>' +
       (p.ovr_unadj !== null && p.ovr_unadj !== undefined ? '<span>Unadjusted <b>' + Number(p.ovr_unadj).toFixed(1) + '</b></span>' : '') +
       '<span>Era <b>' + esc(runLabel) + '</b></span><span>Span <b>' + esc(p.first || '?') + ' \u2192 ' + esc(p.last || '?') + '</b></span>' +
-      '<span>Clan <b>' + (p.clan ? esc(p.clan) : '\u2014') + '</b></span><span>Identity <b>' + esc(p.id || '') + '</b></span></div>';
-    html += '<div class="chart-wrap"><div class="chart-title">Games on the rating scale (lobby-adjusted) \u00b7 <b>dots</b> games, hollow at the edge when a game outruns the scale, dashed red when discarded as a suspected late join \u00b7 <b>box</b> middle half \u00b7 <b>bar</b> rating with 95% interval \u00b7 <b>P</b> percentile among rated players</div>' + boxChart(p, games, run, runLabel) + '</div>';
+      '<span>Clan <b>' + (p.clan ? esc(p.clan) : '\u2014') + '</b></span></div>';
+    html += '<div class="chart-wrap"><div class="chart-title">Games on the rating scale (lobby-adjusted) \u00b7 <b>dots</b> games, hollow at the edge when a game outruns the scale, dashed red when discarded as a suspected late join \u00b7 <b>box</b> middle half \u00b7 <b>bar</b> rating with 95% interval \u00b7 <b>P</b> percentile among rated players</div>' + boxChart(q, games, run, runLabel) + '</div>';
     html += '<p class="note-line">Lobby is the mean rating of the other players in that game\'s group, less the map\'s home-side term for the defenders on Docks / Skydock; Adjusted = Z + Lobby is what the game says about the player once the room is accounted for; Game is where that single game ranks among all ' + (run.n_game_values || 0).toLocaleString() + ' scored games of the era.</p>';
     html += '<div class="table-shell glist"><table><thead><tr><th><button type="button">Date</button></th><th><button type="button">Map</button></th><th><button type="button">Event</button></th><th><button type="button">Opponent</button></th><th><button type="button">Result</button></th><th class="num"><button type="button">Kills</button></th><th class="num"><button type="button">DMG</button></th><th class="num"><button type="button">Z</button></th><th class="num"><button type="button">Lobby</button></th><th class="num"><button type="button">Adjusted</button></th><th class="num"><button type="button">Game</button></th></tr></thead><tbody>';
     games.slice().reverse().forEach(function (g) {
@@ -3332,6 +3366,11 @@
     html += '</tbody></table></div>';
     openModal(html);
     bindTips(mEls.body, runLabel);
+    var segs = mEls.body.querySelectorAll("#lead-seg button");
+    for (var si = 0; si < segs.length; si++) segs[si].addEventListener("click", function () {
+      if (this.hasAttribute("disabled")) return;
+      profState = { name: p.name, lead: this.getAttribute("data-lead") }; renderProfile(p.name, runLabel);
+    });
     var trs = mEls.body.querySelectorAll("tr.grow");
     for (var i = 0; i < trs.length; i++) trs[i].addEventListener("click", function () { openMatch(Number(this.getAttribute("data-gid")), p.name, runLabel); });
   }
@@ -3376,15 +3415,15 @@
 
   function boxChart(p, games, run, runLabel) {
     var W = 900, laneH = 46, left = 118, right = 64, top = 22, bottom = 26;
-    var lanes = [{ key: "all", label: "Overall", gs: games, ovr: p.ovr, sigma: p.sigma, n: p.games, pc: p.games >= 5 ? percentile(pct[runLabel].all, p.ovr) : null }];
+    var lanes = [{ key: "all", label: "Overall", gs: games, ovr: p.ovr, sigma: p.sigma, n: p.games, pc: !p.subset && p.games >= 5 ? percentile(pct[runLabel].all, p.ovr) : null }];
     MAPS.forEach(function (m) {
       var gs = games.filter(function (g) { return GAMEMETA[g[0]][1] === m[1]; });
       var nM = p[m[0]], sig = nM ? run.ovr_sd / run.sd_b * Math.sqrt(run.var_w * run.sd_b * run.sd_b / (nM * run.sd_b * run.sd_b + run.var_w)) : null;
-      lanes.push({ key: m[0], label: m[1], gs: gs, ovr: p["ovr_" + m[0]], sigma: sig, n: nM, pc: nM >= 3 && p["ovr_" + m[0]] !== null ? percentile(pct[runLabel][m[0]], p["ovr_" + m[0]]) : null });
+      lanes.push({ key: m[0], label: m[1], gs: gs, ovr: p["ovr_" + m[0]], sigma: sig, n: nM, pc: !p.subset && nM >= 3 && p["ovr_" + m[0]] !== null ? percentile(pct[runLabel][m[0]], p["ovr_" + m[0]]) : null });
     });
     var H = top + lanes.length * laneH + bottom;
     var vals = games.filter(function (g) { return !g[6]; }).map(function (g) { return gameOvr(g[1] + g[5], run); });
-    var xmin = Math.min(60, Math.floor(Math.min.apply(null, vals.concat([p.ovr - 1.96 * p.sigma])) / 5) * 5 - 5);
+    var xmin = Math.min(60, Math.floor(Math.min.apply(null, vals.concat(p.ovr === null ? [] : [p.ovr - 1.96 * p.sigma])) / 5) * 5 - 5);
     var xmax = 100;
     if (!isFinite(xmin)) xmin = 60;
     var x = function (v) { return left + (Math.max(xmin, Math.min(xmax, v)) - xmin) / (xmax - xmin) * (W - left - right); };
