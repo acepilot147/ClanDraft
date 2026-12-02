@@ -439,7 +439,7 @@ def export_stats_elo(rows, meta, gmeta, boards):
     raw = open(path, 'rb').read()
     crlf = b'\r\n' in raw
     html = raw.decode('utf-8').replace('\r\n', '\n')
-    marks = (('var STATS_ELO = ', '; /* /STATS_ELO */'), ('var STATS_META = ', '; /* /STATS_META */'))
+    marks = (('var STATS_ELO = ', '; /* /STATS_ELO */'), ('var STATS_META = ', '; /* /STATS_META */'), ('var EXPLAINER = ', '; /* /EXPLAINER */'))
     if any(a not in html or b not in html for a, b in marks):
         print('index.html has no STATS ELO block; tab data not written')
         return None
@@ -458,7 +458,9 @@ def export_stats_elo(rows, meta, gmeta, boards):
                         p['ovr_s'], p['s'], p['first'], p['last'], e.get('ev', 0), e.get('D', 0), e.get('R', 0), e.get('S', 0), e.get('T', 0),
                         e.get('O', 0), e.get('wins', 0), e.get('losses', 0), p['zs'], p['ovr_unadj'], p['id'], e.get('led', 0)])
     j = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
-    for (a, b), payload in zip(marks, (j({'keys': STATS_KEYS, 'rows': out}), j(smeta))):
+    ep = os.path.join(ROOT, 'explainer.json')
+    explainer = json.load(open(ep, encoding='utf-8')) if os.path.exists(ep) else {}
+    for (a, b), payload in zip(marks, (j({'keys': STATS_KEYS, 'rows': out}), j(smeta), j(explainer))):
         i = html.index(a) + len(a)
         html = html[:i] + payload + html[html.index(b, i):]
     open(path, 'wb').write(html.replace('\n', '\r\n' if crlf else '\n').encode('utf-8'))

@@ -74,3 +74,23 @@ every board, loaded by the tab the first time a profile is opened), `predict_dat
 then any game for its full board. Events count every board a player stands on in the era, scored or not, by type
 (Defense, Raid, Scrimmage, Defense Training, other); W-L is their record on two-sided boards that carry both scores;
 Led counts the events they hosted. There is no screenshot reader on the site; the Avian bot's `!predict` is the only one.
+
+## HOW IT WORKS tab (explainer.mp4)
+
+The film on the HOW IT WORKS tab is rendered from the database by `raid_explain_anim.py` (matplotlib + ffmpeg, H.264):
+
+    python -I raid_explain_anim.py magnetpilot147 --game 1980 --mode site --out explainer.mp4
+
+`--mode site` keeps the rating chain (one game, every game, room strength, OVR, how a rating settles over games, the
+chain) and leaves out the win-probability and score scenes. It writes `explainer.json` (chapters) beside the film;
+`python raid_ratings_page.py` copies that into index.html's `EXPLAINER` block so the tab shows chapter buttons. Re-render
+after a rescore if the worked example should match the live numbers.
+
+## New Sol source: #events (channel 1485005321230483638)
+
+Every event screenshot, wins and losses, no text. Export + download with `sources/discord_fetch.py` (a_cemaster's own
+token, read-only), then `python -I raid_db.py import-discord-manifest --source sol_events --manifest
+sources/sol_events/images/manifest.csv --channel 1485005321230483638 --map board --result ""` (the board layout decides
+the map; hardpoint boards are Warehouse; no result is assumed), then `python -I raid_transcribe.py --source sol_events`,
+`python -I raid_db.py build-games`, the two scoring runs and `python raid_ratings_page.py`. The post author is recorded
+as the event host (games.leader); Discord names that are not Roblox names resolve through DiscordHosts.csv.

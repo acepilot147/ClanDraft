@@ -3,6 +3,8 @@ ratings become a win probability and a projected score. Every number on screen i
 fitted models in predict_data.json, so the film always matches the live tab.
 
 usage: python -I raid_explain_anim.py magnetpilot147 --game 1980 --out sources/explainers/magnetpilot147_ovr.mp4
+       python -I raid_explain_anim.py magnetpilot147 --game 1980 --mode site --out explainer.mp4   # the HOW IT WORKS tab: rating
+           scenes only (no win probability / score), plus how ratings settle as games come in; writes explainer.json beside it
        python -I raid_explain_anim.py magnetpilot147 --game 1980 --preview DIR     # a few PNG frames per scene
 
 Output is H.264 yuv420p with +faststart (plays in VS Code and browsers); ffmpeg comes from imageio-ffmpeg.
@@ -28,6 +30,8 @@ SANS, MONO = 'Segoe UI', 'Cascadia Mono'
 plt.rcParams.update({'font.family': SANS, 'text.color': TEXT, 'axes.edgecolor': LINE2, 'axes.labelcolor': MUTED, 'xtick.color': MUTED,
                      'ytick.color': MUTED, 'axes.facecolor': SURF, 'figure.facecolor': BG, 'axes.grid': False, 'mathtext.default': 'regular'})
 W, H, DPI, FPS = 16, 9, 100, 30
+MODE = 'full'            # 'site': the rating chain only, 720p
+N_OTHERS = 7             # players drawn beside the example in the settling scene
 
 
 def clamp(v, lo, hi): return max(lo, min(hi, v))
@@ -61,9 +65,14 @@ def load(player, game_id, label):
             pk = pg['player_key'] or res.get(pg['handle'].strip().lower(), pg['handle'])
             r = zr.get(pk)
             rows.append(dict(handle=pg['handle'], kills=pg['kills'], dmg=pg['dmg'], zk=pg['z_kills'], zd=pg['z_dmg'], zc=pg['z_comp'], flag=pg['flag'],
-                             key=pk, zs=r['z_sos'] if r else None, ovr=r['ovr'] if r else None, n=r['n_games'] if r else 0, is_player=(pk == player)))
+                             key=pk, zs=r['z_sos'] if r else None, ovr=r['ovr'] if r else None, n=r['n_games'] if r else 0, is_player=(pk == player), gn=pg['group_n']))
         teams.append(dict(team=dict(t), side=side_of(t, game['map']), rows=rows))
-    return dict(player=player, run=run, run_label=label, rating=dict(rating), hist=hist, game=game, teams=teams, OUTCOME=OUTCOME, MAPSTATS=MAPSTATS)
+    others = []
+    for r in con.execute('SELECT player_key, n_games, ovr FROM ratings WHERE run_id=? AND player_key!=? ORDER BY n_games DESC LIMIT ?', (run_id, player, N_OTHERS)):
+        oh = [dict(h) for h in con.execute('''SELECT z.z_comp, z.lobby_z, g.date FROM z_scores z JOIN games g USING(game_id)
+                                             WHERE z.run_id=? AND z.player_key=? AND z.flag IS NULL ORDER BY g.date, g.game_id''', (run_id, r['player_key']))]
+        others.append(dict(name=r['player_key'], n=r['n_games'], ovr=r['ovr'], y=[h['z_comp'] + (h['lobby_z'] or 0.0) for h in oh]))
+    return dict(player=player, run=run, run_label=label, rating=dict(rating), hist=hist, game=game, teams=teams, OUTCOME=OUTCOME, MAPSTATS=MAPSTATS, others=others)
 
 
 def derive(D):
@@ -72,9 +81,10 @@ def derive(D):
     mine = [t for t in T if any(r['is_player'] for r in t['rows'])][0]
     me = [r for r in mine['rows'] if r['is_player']][0]
     core = [r for r in mine['rows'] if r['flag'] is None]              # his comparison group: the scored rows of his group
-    asym = mp not in ('Warehouse', 'Ordana')
-    if not asym:                                                        # symmetric map: both teams are one group
-        core = [r for t in T for r in t['rows'] if r['flag'] is None]
+    everyone = [r for t in T for r in t['rows'] if r['flag'] is None]
+    asym = me['gn'] is not None and me['gn'] != len(everyone)          # since 2026-10-24 a two-sided board is one room on every map;
+    if not asym:                                                        # only win-only victory posts / a cut-off side compare within the team
+        core = everyone
     ks, ds = np.array([r['kills'] for r in core], float), np.array([r['dmg'] for r in core], float)
     zk, zd = (ks - ks.mean()) / psd(ks), (ds - ds.mean()) / psd(ds)
     comp = 0.5 * zk + 0.5 * zd; sdc = psd(comp); zc = np.clip(comp / sdc, -2.5, 2.5)
@@ -136,7 +146,8 @@ def txt(fig, x, y, s, size=13, color=TEXT, alpha=1.0, ha='left', va='top', mono=
 
 def chrome(fig, step, title, D, n_steps=7):
     """Header: step pills; title; footer with provenance."""
-    names = ['one game', 'every game', 'room strength', 'OVR', 'win probability', 'score & stats', 'the chain']
+    names = (['one game', 'every game', 'room strength', 'OVR', 'over time', 'the chain'] if MODE == 'site'
+             else ['one game', 'every game', 'room strength', 'OVR', 'win probability', 'score & stats', 'the chain'])
     x = 0.04
     for i, nm in enumerate(names):
         on = i == step - 1; done = i < step - 1
@@ -199,7 +210,7 @@ def history_axes(fig, rect, hist, D):
 def scene_title(fig, t, D, ex, hist, out):
     a = seg(t, 0.0, 0.35)
     txt(fig, 0.5, 0.60, 'From a scoreboard to an OVR', size=34, weight='bold', ha='center', va='center', alpha=a)
-    txt(fig, 0.5, 0.52, 'and from two rosters to a win probability and a score', size=20, color=MUTED, ha='center', va='center', alpha=seg(t, 0.15, 0.5))
+    txt(fig, 0.5, 0.52, ('and how a rating settles as the games come in' if MODE == 'site' else 'and from two rosters to a win probability and a score'), size=20, color=MUTED, ha='center', va='center', alpha=seg(t, 0.15, 0.5))
     txt(fig, 0.5, 0.40, f"worked example: {D['player']}", size=18, color=A_COL, ha='center', va='center', alpha=seg(t, 0.35, 0.7), mono=True)
     R = D['rating']
     txt(fig, 0.5, 0.34, f"{R['n_games']} scored games on {R['n_maps']} maps  ·  final OVR {R['ovr']:.1f}  ·  nothing in it comes from a hand rating",
@@ -212,21 +223,23 @@ def scene_game(fig, t, D, ex, hist, out):
     # the board (his group), left
     core = ex['core']; a = seg(t, 0.0, 0.15)
     x0, y0 = 0.04, 0.84
-    box(fig, x0 - 0.01, 0.16, 0.33, 0.70, alpha=a)
-    txt(fig, x0, y0, f"{T['team']['label']}  ·  {T['team']['role'] or T['team']['side']}  ·  {len(core)} scored players", size=12, color=MUTED, alpha=a)
+    pitch = min(0.048, 0.62 / max(1, len(core))); fs = 12 if pitch >= 0.04 else (10.5 if pitch >= 0.03 else 9)
+    box(fig, x0 - 0.01, 0.165, 0.33, 0.695, alpha=a)
+    room = 'both sides' if not ex['asym'] else (T['team']['role'] or T['team']['side'])
+    txt(fig, x0, y0, f"{T['team']['label']}  ·  {room}  ·  {len(core)} scored players", size=12, color=MUTED, alpha=a)
     txt(fig, x0, y0 - 0.045, 'player', size=10.5, color=FAINT, alpha=a); txt(fig, x0 + 0.20, y0 - 0.045, 'kills', size=10.5, color=FAINT, alpha=a, ha='right')
     txt(fig, x0 + 0.29, y0 - 0.045, 'damage', size=10.5, color=FAINT, alpha=a, ha='right')
     for i, r in enumerate(core):
-        yy = y0 - 0.085 - i * 0.048
+        yy = y0 - 0.085 - i * pitch
         if r['is_player']:
-            box(fig, x0 - 0.006, yy - 0.036, 0.316, 0.046, fc=SURF2, ec=A_COL, alpha=a, lw=1.2)
+            box(fig, x0 - 0.006, yy - pitch * 0.78, 0.316, pitch * 0.96, fc=SURF2, ec=A_COL, alpha=a, lw=1.2)
         col = TEXT if r['is_player'] else MUTED
-        txt(fig, x0, yy, r['handle'][:17], size=12, color=col, mono=True, alpha=a, weight='bold' if r['is_player'] else 'normal')
-        txt(fig, x0 + 0.20, yy, f"{r['kills']}", size=12, color=col, mono=True, alpha=a, ha='right')
-        txt(fig, x0 + 0.29, yy, f"{r['dmg']:,}", size=12, color=col, mono=True, alpha=a, ha='right')
-    grp = ('his own side: attackers and defenders do different jobs on Skydock and Docks, so each side is its own group'
-           if ex['asym'] else 'both teams: on Warehouse and Ordana the whole board is one group')
-    txt(fig, x0, 0.29, f'The comparison group is {grp}. Nobody is compared with anyone who was not in this room.', size=10.5, color=MUTED, alpha=a, wrap=60)
+        txt(fig, x0, yy, r['handle'][:17], size=fs, color=col, mono=True, alpha=a, weight='bold' if r['is_player'] else 'normal')
+        txt(fig, x0 + 0.20, yy, f"{r['kills']}", size=fs, color=col, mono=True, alpha=a, ha='right')
+        txt(fig, x0 + 0.29, yy, f"{r['dmg']:,}", size=fs, color=col, mono=True, alpha=a, ha='right')
+    grp = ('his own side only: this board came from a win-only victory channel (or the other side was cut off), so only his team is compared'
+           if ex['asym'] else 'both teams: the whole board is one room (on Docks and Skydock a fitted home-side term levels defenders and attackers)')
+    txt(fig, x0, 0.145, f'The comparison group is {grp}. Nobody is compared with anyone who was not in this room.', size=10, color=MUTED, alpha=a, wrap=78)
     # the two measures, right
     i = ex['i']
     strip(fig, [0.42, 0.66, 0.54, 0.16], [r['kills'] for r in core], i, 'kills, this room', ex['k_mean'], ex['k_sd'], ex['zk'][i], t, 0.12, 0.45, lambda v: f'{v:.1f}' if isinstance(v, float) else str(v))
@@ -454,7 +467,7 @@ def scene_score(fig, t, D, ex, hist, out):
 
 
 def scene_chain(fig, t, D, ex, hist, out):
-    chrome(fig, 7, 'The whole chain', D)
+    chrome(fig, 6 if MODE == 'site' else 7, 'The whole chain', D)
     steps = [('board', 'kills and damage,\nnames only'), ('z in the room', f"{sgn(ex['zc'][ex['i']])} in the\nexample game"), ('all games', f"{hist['n']} games,\nmean {sgn(hist['z_mean'])}"),
              ('room strength', f"adjusted mean\n{sgn(hist['y_mean'])}, joint fit"), ('rating', f"shrunk, centred\nz = {sgn(hist['zsos'])}"), ('OVR', f"{D['run']['ovr_mean']:.0f} + {D['run']['ovr_sd']:.0f}·z/{D['run']['sd_b']:.2f}\n= {hist['ovr_final']:.1f}")]
     n = len(steps); x0, w, gap = 0.04, 0.135, 0.019
@@ -468,6 +481,9 @@ def scene_chain(fig, t, D, ex, hist, out):
         txt(fig, x + w / 2, 0.705, s, size=10.5, color=MUTED, ha='center', mono=True, alpha=a, ls=1.4)
         if i < n - 1:
             txt(fig, x + w + gap / 2, 0.69, '→', size=16, color=FAINT, ha='center', va='center', alpha=a)
+    if MODE == 'site':
+        txt(fig, 0.5, 0.40, 'Everything above is recomputed from the database on every run; no number is typed in by hand.', size=11.5, color=FAINT, ha='center', alpha=seg(t, 0.6, 0.8))
+        return
     a2 = seg(t, 0.4, 0.55)
     txt(fig, 0.5, 0.53, '↓   two rosters, averaged', size=12, color=MUTED, ha='center', alpha=a2)
     steps2 = [('strength difference', f"A − B = {sgn(out['diff'])}"), ('win probability', f"logistic fit\n{out['A']['team']['label']} {100 * out['pA']:.0f}%"),
@@ -486,7 +502,61 @@ def scene_chain(fig, t, D, ex, hist, out):
     txt(fig, 0.5, 0.20, 'Everything above is recomputed from the database on every run; no number is typed in by hand.', size=11.5, color=FAINT, ha='center', alpha=seg(t, 0.85, 1.0))
 
 
+
+def scene_time(fig, t, D, ex, hist, out):
+    """How a rating settles: every player starts at the average and each game moves the estimate n/(n+k) of the way to
+    the mean of their adjusted games, so early games move it a lot and later ones nudge; the interval narrows with n."""
+    run = D['run']; k = hist['k']; centre = hist['centre']
+    chrome(fig, 5, 'Over time: a rating starts at the average and settles as the games come in', D)
+    ovr = hist['ovr']
+    def path(y):
+        out_ = [run['ovr_mean']]
+        for n in range(1, len(y) + 1):
+            m = float(np.mean(y[:n])) * n / (n + k) - centre
+            out_.append(ovr(m))
+        return out_
+    mine = dict(name=D['player'], y=list(hist['y']), ovr=hist['ovr_final'])
+    series = [mine] + D['others']
+    nmax = max(len(sr['y']) for sr in series)
+    ax = fig.add_axes([0.07, 0.17, 0.60, 0.66]); ax.set_facecolor(SURF)
+    for sp in ('top', 'right'):
+        ax.spines[sp].set_visible(False)
+    ax.set_xlim(0, nmax + 1); ax.set_ylim(62, 97.5); ax.set_yticks(range(65, 100, 5)); ax.tick_params(labelsize=10.5)
+    ax.set_xlabel('games played (in date order)', fontsize=11, color=MUTED); ax.set_ylabel('OVR after that many games', fontsize=11, color=MUTED)
+    ax.axhline(run['ovr_mean'], color=MUTED, lw=1.2, ls=(0, (4, 3))); ax.text(nmax + 0.8, run['ovr_mean'] + 0.3, f"{run['ovr_mean']:.0f} start", color=MUTED, fontsize=10, ha='right', va='bottom')
+    ax.axhline(run['ovr_cap'], color=LINE2, lw=1); ax.text(nmax + 0.8, run['ovr_cap'] + 0.3, f"cap {run['ovr_cap']:.0f}", color=FAINT, fontsize=9.5, ha='right', va='bottom')
+    reveal = seg(t, 0.05, 0.70)
+    for sr in series:
+        pth = path(sr['y']); n_show = max(1, int(round((len(pth) - 1) * reveal)))
+        xs = list(range(0, n_show + 1)); ys = pth[:n_show + 1]
+        me = sr is mine
+        ax.plot(xs, ys, color=A_COL if me else MUTED, lw=2.6 if me else 1.3, alpha=1.0 if me else 0.55, zorder=4 if me else 2)
+        if me:
+            sig = [run['ovr_sd'] / run['sd_b'] * math.sqrt(run['var_w'] * run['sd_b'] ** 2 / (n * run['sd_b'] ** 2 + run['var_w'])) if n else run['ovr_sd'] for n in xs]
+            ax.fill_between(xs, [y - 1.96 * sg for y, sg in zip(ys, sig)], [min(run['ovr_cap'], y + 1.96 * sg) for y, sg in zip(ys, sig)], color=A_COL, alpha=0.12, lw=0)
+        if reveal >= 1.0 or n_show == len(pth) - 1:
+            ax.text(xs[-1] + 0.6, ys[-1], f"{sr['name']}  {ys[-1]:.1f}", color=A_COL if me else MUTED, fontsize=10 if me else 8.5, va='center', family=MONO, weight='bold' if me else 'normal')
+    a1 = seg(t, 0.0, 0.15); a2 = seg(t, 0.25, 0.45); a3 = seg(t, 0.55, 0.75); a4 = seg(t, 0.78, 0.95)
+    box(fig, 0.70, 0.17, 0.27, 0.66, alpha=a1)
+    txt(fig, 0.72, 0.80, 'the rule', size=12, color=MUTED, alpha=a1)
+    txt(fig, 0.72, 0.765, f"rating after n games\n= mean of the n adjusted games\n   × n / (n + {k:.2f})", size=12, mono=True, alpha=a1, ls=1.45)
+    txt(fig, 0.72, 0.655, f"nobody starts anywhere but the average ({run['ovr_mean']:.0f}). One game moves a player {100 / (1 + k):.0f}% of the way to what it says; "
+        f"after 5 games {100 * 5 / (5 + k):.0f}%, after 20 {100 * 20 / (20 + k):.0f}%. Early games move the line a lot, later ones nudge it.", size=10.5, color=MUTED, alpha=a2, wrap=40)
+    s1 = run['ovr_sd'] / run['sd_b'] * math.sqrt(run['var_w'] * run['sd_b'] ** 2 / (1 * run['sd_b'] ** 2 + run['var_w']))
+    s10 = run['ovr_sd'] / run['sd_b'] * math.sqrt(run['var_w'] * run['sd_b'] ** 2 / (10 * run['sd_b'] ** 2 + run['var_w']))
+    s50 = run['ovr_sd'] / run['sd_b'] * math.sqrt(run['var_w'] * run['sd_b'] ** 2 / (50 * run['sd_b'] ** 2 + run['var_w']))
+    txt(fig, 0.72, 0.475, 'the band', size=12, color=MUTED, alpha=a3)
+    txt(fig, 0.72, 0.44, f"± one standard error: ±{s1:.1f} after one game, ±{s10:.1f} after ten, ±{s50:.1f} after fifty. A player under 5 games is shown dimmed on the tab.",
+        size=10.5, color=MUTED, alpha=a3, wrap=40)
+    txt(fig, 0.72, 0.325, 'consensus', size=12, color=MUTED, alpha=a4)
+    txt(fig, 0.72, 0.29, f"each adjusted game is measured against the other players' settled ratings, and theirs against everyone else's, so the whole table is one joint fit "
+        f"over {run['players']:,} players: a rating is where every room it appeared in agrees.", size=10.5, color=MUTED, alpha=a4, wrap=40)
+    txt(fig, 0.70, 0.145, f"grey: the {len(D['others'])} most-played players of the era, same rule", size=9.5, color=FAINT, alpha=a1)
+
+
 SCENES = [(scene_title, 4.0), (scene_game, 18.0), (scene_games, 14.0), (scene_lobby, 18.0), (scene_ovr, 13.0), (scene_win, 16.0), (scene_score, 18.0), (scene_chain, 10.0)]
+SCENES_SITE = [(scene_title, 4.0), (scene_game, 18.0), (scene_games, 14.0), (scene_lobby, 18.0), (scene_ovr, 13.0), (scene_time, 18.0), (scene_chain, 8.0)]
+CHAPTERS_SITE = ['Start', 'One game: a z in the room', 'Every game: one average', 'Room strength', 'OVR scale', 'How a rating settles', 'The chain']
 HOLD = 1.2      # seconds the finished state of each scene stays on screen before the next
 
 
@@ -494,7 +564,7 @@ def render(D, ex, hist, out, path, fps=FPS):
     import imageio_ffmpeg
     plt.rcParams['animation.ffmpeg_path'] = imageio_ffmpeg.get_ffmpeg_exe()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    writer = FFMpegWriter(fps=fps, codec='libx264', bitrate=-1, extra_args=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-crf', '19', '-preset', 'medium'])
+    writer = FFMpegWriter(fps=fps, codec='libx264', bitrate=-1, extra_args=['-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-crf', '23' if MODE == 'site' else '19', '-preset', 'medium'])
     fig = plt.figure(figsize=(W, H), dpi=DPI)
     total = sum(int((d + HOLD) * fps) for _, d in SCENES); done = 0
     with writer.saving(fig, path, DPI):
@@ -508,6 +578,16 @@ def render(D, ex, hist, out, path, fps=FPS):
                     print(f'  {done}/{total} frames', flush=True)
     plt.close(fig)
     print('wrote', path, f'{os.path.getsize(path) / 1e6:.1f} MB', f'{total / fps:.0f} s')
+    if MODE == 'site':
+        chapters, t0 = [], 0.0
+        for (fn, dur), title in zip(SCENES, CHAPTERS_SITE):
+            chapters.append(dict(title=title, start=round(t0, 1)))
+            t0 += dur + HOLD
+        meta = dict(file=os.path.basename(path), duration=round(total / fps, 1), chapters=chapters, player=D['player'], run=D['run_label'],
+                    run_id=D['run']['run_id'], created=datetime.date.today().isoformat())
+        jp = os.path.join(os.path.dirname(os.path.abspath(path)), 'explainer.json')
+        json.dump(meta, open(jp, 'w', encoding='utf-8'), indent=1)
+        print('wrote', jp)
 
 
 def preview(D, ex, hist, out, folder):
@@ -524,7 +604,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('player'); ap.add_argument('--game', type=int, required=True, help='game_id of the example board (the player must be on it)')
     ap.add_argument('--run', default='all-years'); ap.add_argument('--out'); ap.add_argument('--preview'); ap.add_argument('--fps', type=int, default=FPS)
+    ap.add_argument('--mode', default='full', choices=['full', 'site'])
     a = ap.parse_args()
+    global MODE, SCENES, DPI
+    MODE = a.mode
+    if MODE == 'site':
+        SCENES = SCENES_SITE; DPI = 80        # 1280x720
     D = load(a.player, a.game, a.run); ex, hist, out = derive(D)
     print(f"{a.player}: n={hist['n']} mean z {hist['z_mean']:+.3f} rooms {hist['lob_mean']:+.3f} adjusted {hist['y_mean']:+.3f} -> z_sos {hist['zsos']:+.4f} OVR {hist['ovr_final']:.2f} (unadjusted {hist['ovr_unadj']:.2f})")
     print(f"example game {a.game}: z {ex['zc'][ex['i']]:+.2f}; strengths A {out['sA']:+.3f} B {out['sB']:+.3f} diff {out['diff']:+.3f} P(A) {out['pA']:.3f} loser {out['loser']:.0f} actual {out['actA']}-{out['actB']}; "

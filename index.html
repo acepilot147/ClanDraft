@@ -1273,6 +1273,14 @@
   .stats-strip .team-stat { flex: 1 1 110px; padding: 8px 12px; }
   .stats-strip .team-stat .val { font-size: 17px; }
   .stats-strip .team-stat .val small { display: block; font-family: var(--mono); font-size: 9px; color: var(--faint); font-weight: 400; letter-spacing: 0.8px; text-transform: uppercase; margin-top: 2px; }
+  /* how it works: the explainer film */
+  .how-wrap { max-width: 1100px; margin: 0 auto; }
+  .how-wrap video { width: 100%; display: block; background: #000; border: 1px solid var(--line); border-radius: var(--radius); }
+  .how-chapters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+  .how-chapters button { all: unset; cursor: pointer; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line2); border-radius: var(--radius); padding: 7px 12px; }
+  .how-chapters button:hover, .how-chapters button.on { color: var(--cyan); border-color: var(--cyan); }
+  .how-chapters button small { color: var(--faint); margin-left: 6px; letter-spacing: 0; }
+  .how-missing { padding: 40px; text-align: center; color: var(--faint); border: 1px dashed var(--line2); border-radius: var(--radius); }
   /* stats elo: profile + board modals */
   .listview tbody tr.srow { cursor: pointer; }
   .listview td.id { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); }
@@ -1543,6 +1551,7 @@
     <button type="button" class="tab" id="tab-list" aria-pressed="false">Tier List</button>
     <button type="button" class="tab" id="tab-team" aria-pressed="false">Team Builder</button>
     <button type="button" class="tab" id="tab-stats" aria-pressed="false">Stats ELO</button>
+    <button type="button" class="tab" id="tab-how" aria-pressed="false">How it works</button>
   </nav>
   <div class="top-right">
     <div class="src">Combined clanner lists 2016&ndash;2026 &middot; <span id="pool-size"></span> players</div>
@@ -1677,6 +1686,16 @@
       <thead><tr id="stats-head"></tr></thead>
       <tbody id="stats-body"></tbody>
     </table>
+  </div>
+</main>
+
+<main class="listview view-hidden" id="view-how" aria-label="How it works">
+  <div class="how-wrap">
+    <p class="count-line" id="how-line"></p>
+    <div id="how-player"></div>
+    <div class="how-chapters" id="how-chapters"></div>
+    <p class="note-line">The film is drawn from the database on every rebuild: a worked example of one player, from a single
+    scoreboard to an OVR, and how every rating starts at the average and settles as games come in. Nothing in it is typed by hand.</p>
   </div>
 </main>
 
@@ -3205,6 +3224,28 @@
   });
   renderStats();
 
+  /* ---------- how it works: the explainer film (explainer.mp4 + chapters from explainer.json) ---------- */
+  var EXPLAINER = {"file":"explainer.mp4","duration":101.4,"chapters":[{"title":"Start","start":0.0},{"title":"One game: a z in the room","start":5.2},{"title":"Every game: one average","start":24.4},{"title":"Room strength","start":39.6},{"title":"OVR scale","start":58.8},{"title":"How a rating settles","start":73.0},{"title":"The chain","start":92.2}],"player":"magnetpilot147","run":"all-years","run_id":58,"created":"2026-12-01"}; /* /EXPLAINER */
+  (function () {
+    var host = document.getElementById("how-player"), chap = document.getElementById("how-chapters"), line = document.getElementById("how-line");
+    if (!EXPLAINER.file) { host.innerHTML = '<div class="how-missing">The explainer film has not been rendered yet.</div>'; return; }
+    var v = document.createElement("video");
+    v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = EXPLAINER.file;
+    host.appendChild(v);
+    line.innerHTML = "worked example <b>" + esc(EXPLAINER.player || "") + "</b> \u00b7 ratings " + esc(EXPLAINER.run || "") + " \u00b7 " + Math.round(EXPLAINER.duration || 0) + " s";
+    var btns = [];
+    (EXPLAINER.chapters || []).forEach(function (c) {
+      var b = document.createElement("button"); b.type = "button";
+      b.innerHTML = esc(c.title) + "<small>" + Math.floor(c.start / 60) + ":" + ("0" + Math.floor(c.start % 60)).slice(-2) + "</small>";
+      b.addEventListener("click", function () { v.currentTime = c.start; v.play(); });
+      chap.appendChild(b); btns.push([c.start, b]);
+    });
+    v.addEventListener("timeupdate", function () {
+      var cur = null; btns.forEach(function (x) { if (v.currentTime >= x[0] - 0.05) cur = x[1]; });
+      btns.forEach(function (x) { x[1].classList.toggle("on", x[1] === cur); });
+    });
+  })();
+
   /* ---------- stats elo: profile + board modals (stats_detail.js is loaded on first use) ---------- */
   var MAPS = [["d", "Docks"], ["w", "Warehouse"], ["o", "Ordana"], ["s", "Skydock"]];
   function tierColor(t) { return TIER_COLOR[String(t).charAt(0)] || TIER_COLOR.D; }
@@ -3427,7 +3468,8 @@
     draft: { tab: document.getElementById("tab-draft"), view: document.getElementById("view-draft") },
     list:  { tab: document.getElementById("tab-list"),  view: document.getElementById("view-list") },
     team:  { tab: document.getElementById("tab-team"),  view: document.getElementById("view-team") },
-    stats: { tab: document.getElementById("tab-stats"), view: document.getElementById("view-stats") }
+    stats: { tab: document.getElementById("tab-stats"), view: document.getElementById("view-stats") },
+    how:   { tab: document.getElementById("tab-how"),   view: document.getElementById("view-how") }
   };
   function setView(name) {
     Object.keys(TABS).forEach(function (key) {
@@ -3443,6 +3485,7 @@
     TABS[key].tab.addEventListener("click", function () { setView(key); });
   });
   if (location.hash === "#stats" && TABS.stats) setView("stats");
+  if (location.hash === "#how" && TABS.how) setView("how");
 
   /* ---------- settings ---------- */
   var gearBtn = document.getElementById("btn-settings");

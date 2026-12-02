@@ -1,0 +1,38 @@
+{
+ "file": "explainer.mp4",
+ "duration": 101.4,
+ "chapters": [
+  {
+   "title": "Start",
+   "start": 0.0
+  },
+  {
+   "title": "One game: a z in the room",
+   "start": 5.2
+  },
+  {
+   "title": "Every game: one average",
+   "start": 24.4
+  },
+  {
+   "title": "Room strength",
+   "start": 39.6
+  },
+  {
+   "title": "OVR scale",
+   "start": 58.8
+  },
+  {
+   "title": "How a rating settles",
+   "start": 73.0
+  },
+  {
+   "title": "The chain",
+   "start": 92.2
+  }
+ ],
+ "player": "magnetpilot147",
+ "run": "all-years",
+ "run_id": 58,
+ "created": "2026-12-01"
+}
