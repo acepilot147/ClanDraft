@@ -30,7 +30,7 @@ SANS, MONO = 'Segoe UI', 'Cascadia Mono'
 plt.rcParams.update({'font.family': SANS, 'text.color': TEXT, 'axes.edgecolor': LINE2, 'axes.labelcolor': MUTED, 'xtick.color': MUTED,
                      'ytick.color': MUTED, 'axes.facecolor': SURF, 'figure.facecolor': BG, 'axes.grid': False, 'mathtext.default': 'regular'})
 W, H, DPI, FPS = 16, 9, 100, 30
-MODE = 'full'            # 'site': the rating chain only, 720p
+MODE = 'full'            # 'site': the rating chain only, 1440p
 N_OTHERS = 7             # players drawn beside the example in the settling scene
 
 
