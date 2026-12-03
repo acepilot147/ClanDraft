@@ -141,6 +141,16 @@ def build(con):
             if z is not None and pk and (not flag or flag == 'late_join_suspect'):
                 games[pk].append([gid, round(z, 3), r['kills'], r['dmg'], teams[tidx[r['team_id']]]['role'] or '', round(lz, 3) if lz is not None else 0.0, 1 if flag else 0])
         boards[gid] = b
+    # per-game values of every other era's own run, so a profile opened in that era recomputes from the numbers its rating used
+    GX.clear()
+    for label, (rr_, _p, _s) in runs.items():
+        if rr_['run_id'] == base:
+            continue
+        d = collections.defaultdict(dict)
+        for z in con.execute("SELECT game_id, player_key, z_comp, lobby_z, flag FROM z_scores WHERE run_id=? AND z_comp IS NOT NULL AND (flag IS NULL OR flag='late_join_suspect')", (rr_['run_id'],)).fetchall():
+            if z['player_key'] and z['game_id'] in gmeta:
+                d[z['player_key']][z['game_id']] = [round(z['z_comp'], 3), round(z['lobby_z'] or 0.0, 3), 1 if z['flag'] else 0]
+        GX[label] = d
     resolve = dict(keyed)
     for name in set(keyed.values()):               # a player's current (canonical) name resolves to them even when no board printed it (an identity refresh renamed the account)
         k = (name or '').strip().lower()
@@ -371,13 +381,16 @@ def outcome_models(con, run_id, resolve, rating_for_pk):
 
 
 
+GX = {}      # era label -> player -> game id -> [z, lobby, discarded] from that era's own run (filled by build)
+
+
 def export_stats_detail(meta, games, gmeta, boards):
     """stats_detail.js: what the profile and board modals need, loaded by index.html on first use (a <script> tag, so it
     works from file:// as well as the site); the tab itself stays light."""
     path = os.path.join(ROOT, 'stats_detail.js')
     j = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
-        f.write('window.STATS_DETAIL={"games":' + j(games) + ',"gmeta":' + j(gmeta) + ',"boards":' + j(boards) + '};\n')
+        f.write('window.STATS_DETAIL={"games":' + j(games) + ',"gmeta":' + j(gmeta) + ',"boards":' + j(boards) + ',"gx":' + j(GX) + '};\n')
     print(f'wrote stats_detail.js: {len(games)} players with games, {len(gmeta)} games, {sum(len(b["p"]) for b in boards.values())} board rows ({os.path.getsize(path)//1024} KB)')
     return path
 

@@ -3304,12 +3304,16 @@
   /* Leading / not leading: a game is led when its event host is this player. The subset rating uses the map-rating formula
      (mean lobby-adjusted value of the kept games, shrunk by n / (n + k), on the OVR scale) over the games shown. */
   var profState = { name: "", lead: "all" };
+  var profCtx = null;                // { z: the player's official rating z, mean: mean game value over all their kept games in the era }
   function subsetRating(gs, run) {
     var kept = gs.filter(function (g) { return !g[6]; }), n = kept.length;
     if (!n) return null;
     var sum = 0; kept.forEach(function (g) { sum += g[1] + g[5]; });
-    var v = run.sd_b * run.sd_b;
-    return { n: n, ovr: Math.min(run.ovr_cap, run.ovr_mean + run.ovr_sd * (sum / n) * n / (n + run.k) / run.sd_b),
+    var v = run.sd_b * run.sd_b, w = n / (n + run.k);
+    // inside a profile the subset is pulled toward the player's own rating (not the lobby average), so the official rating
+    // always lies between leading and not leading, and between the best and worst year
+    var zs = profCtx ? profCtx.z + (sum / n - profCtx.mean) * w : (sum / n) * w;
+    return { n: n, ovr: Math.min(run.ovr_cap, run.ovr_mean + run.ovr_sd * zs / run.sd_b),
              sigma: run.ovr_sd / run.sd_b * Math.sqrt(run.var_w * v / (n * v + run.var_w)) };
   }
   function renderProfile(name, runLabel) {
@@ -3318,6 +3322,16 @@
     if (profState.name !== p.name) profState = { name: p.name, lead: "all" };
     var lead = profState.lead, me = p.name.toLowerCase();
     var allGames = (GAMES[name] || []).filter(function (g) { return inEra(GAMEMETA[g[0]], run); });
+    var gx = (window.STATS_DETAIL.gx || {})[runLabel];
+    if (gx) {                                    // this era has its own run: use its per-game values, as its rating did
+      var own = gx[p.name] || gx[name] || {};
+      allGames = allGames.map(function (g) { var o = own[g[0]]; if (!o) return null; var c = g.slice(); c[1] = o[0]; c[5] = o[1]; c[6] = o[2]; return c; }).filter(Boolean);
+    }
+    (function () {
+      var kept = allGames.filter(function (g) { return !g[6]; }), sum = 0;
+      kept.forEach(function (g) { sum += g[1] + g[5]; });
+      profCtx = kept.length ? { z: (p.zs !== null && p.zs !== undefined) ? Number(p.zs) : (p.ovr - run.ovr_mean) * run.sd_b / run.ovr_sd, mean: sum / kept.length } : null;
+    })();
     var isLed = function (g) { var m = GAMEMETA[g[0]]; return m.length > 12 && !!m[12] && String(m[12]).toLowerCase() === me; };
     var ledGames = allGames.filter(isLed), notGames = allGames.filter(function (g) { return !isLed(g); });
     var games = lead === "lead" ? ledGames : lead === "not" ? notGames : allGames;
@@ -3337,7 +3351,7 @@
     var color = has ? tierColor(tierOf(q.ovr)) : "var(--faint)";
     var html = '<div class="modal-head"><span class="pname">' + esc(p.name) + '</span>' +
       '<span class="povr" style="color:' + color + '">' + (has ? q.ovr.toFixed(1) : '\u2014') + '</span>' + (has ? '<span class="tier-pill" style="color:' + color + '">' + esc(tierOf(q.ovr)) + '</span>' : '') +
-      '<span class="pci">' + (lead === "lead" ? 'leading only, estimate \u00b7 ' : lead === "not" ? 'not leading only, estimate \u00b7 ' : '') +
+      '<span class="pci">' + (lead === "lead" ? 'leading only \u00b7 ' : lead === "not" ? 'not leading only \u00b7 ' : '') +
       (has ? '95% interval ' + fmt(lo) + ' \u2013 ' + fmt(hi) + (q.ovr + ci > run.ovr_cap ? ' (capped)' : '') : 'no scored games') + '</span></div>';
     var segBtn = function (key, label, n) {
       return '<button type="button" data-lead="' + key + '"' + (lead === key ? ' class="on"' : '') + (n ? '' : ' disabled') + '>' + label + '<small>' + n + '</small></button>';
@@ -3346,7 +3360,7 @@
       return r ? label + ' <b style="color:' + tierColor(tierOf(r.ovr)) + '">' + r.ovr.toFixed(1) + '</b>' : '';
     };
     html += '<div class="seg" id="lead-seg">' + segBtn("all", "All", allGames.length) + segBtn("lead", "Leading", ledGames.length) + segBtn("not", "Not leading", notGames.length) +
-      (rLed ? '<span class="seg-cmp" title="estimate: the rating formula over only those games, from all-years game values; it can differ from the official rating by a few tenths">est. ' + cmp('leading', rLed) + (rNot ? ' \u00b7 ' + cmp('not leading', rNot) : '') + '</span>' : '') + '</div>';
+      (rLed ? '<span class="seg-cmp" title="the rating over only those games; a small set is pulled toward their own rating, so the overall rating always lies between the two">' + cmp('leading', rLed) + (rNot ? ' \u00b7 ' + cmp('not leading', rNot) : '') + '</span>' : '') + '</div>';
     html += '<div class="facts">' +
       '<span>Percentile <b>' + (pAll === null ? 'n/a (under 5 games)' : 'P' + pAll + ' \u00b7 top ' + (100 - pAll) + '%') + '</b></span>' +
       '<span>Events <b>' + p.ev + ', ' + p.games + ' scored</b></span>' + (p.led ? '<span>Led <b>' + p.led + '</b></span>' : '') +
@@ -3463,7 +3477,7 @@
     return s;
   }
   /* OVR by calendar year: the subset formula over each year's kept games among the games shown (era and leading toggle
-     applied). An estimate, like the toggle's numbers: per-game values come from the all-years run. Needs two years. */
+     applied). A thin year is pulled toward the player's own rating (see subsetRating). Needs two years. */
   function yearChart(games, run) {
     var byYear = {};
     games.forEach(function (g) { if (g[6]) return; var y = String(GAMEMETA[g[0]][0] || "").slice(0, 4); if (/^\d{4}$/.test(y)) (byYear[y] = byYear[y] || []).push(g); });
@@ -3476,7 +3490,7 @@
     var lo = Math.min(75, Math.floor((vmin - 2) / 5) * 5), hi = Math.max(95, Math.min(100, Math.ceil((vmax + 2) / 5) * 5));
     var x = function (yr) { return left + 30 + (yr - y0) / (y1 - y0) * (W - left - right - 60); };
     var yv = function (v) { return top + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (H - top - bottom); };
-    var s = '<div class="chart-title" style="margin-top:8px;border-top:1px solid var(--line);padding-top:10px">OVR by year \u00b7 estimate: the rating formula over each year\'s games alone \u00b7 <b>hollow</b> under 5 games \u00b7 number under the year is games</div>';
+    var s = '<div class="chart-title" style="margin-top:8px;border-top:1px solid var(--line);padding-top:10px">OVR by year \u00b7 each year\'s games alone, a thin year pulled toward their own rating \u00b7 <b>hollow</b> under 5 games \u00b7 number under the year is games</div>';
     s += '<svg class="year-chart" viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block;overflow:visible">';
     for (var g = lo; g <= hi; g += 5) {
       s += '<line x1="' + left + '" x2="' + (W - right) + '" y1="' + yv(g) + '" y2="' + yv(g) + '" stroke="#26304e" stroke-width="1"/>';
@@ -3490,7 +3504,7 @@
       var c = tierColor(tierOf(d.ovr)), thin = d.n < 5, cx = x(d.y), cy = yv(d.ovr);
       s += '<line x1="' + cx + '" x2="' + cx + '" y1="' + yv(d.ovr - 1.96 * d.sigma) + '" y2="' + yv(Math.min(run.ovr_cap, d.ovr + 1.96 * d.sigma)) + '" stroke="' + c + '" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>';
       s += '<circle class="ydot" data-year="' + d.y + '" data-ovr="' + d.ovr.toFixed(1) + '" data-n="' + d.n + '" cx="' + cx + '" cy="' + cy + '" r="5.5" fill="' + (thin ? '#05060b' : c) + '" stroke="' + (thin ? c : '#05060b') + '" stroke-width="2" data-tip="' +
-        esc(d.y + ' \u00b7 ' + d.n + ' game' + (d.n === 1 ? '' : 's') + (thin ? ' \u00b7 low confidence' : '') + '|estimate ' + d.ovr.toFixed(1) + ' \u00b1 ' + d.sigma.toFixed(1)) + '"/>';
+        esc(d.y + ' \u00b7 ' + d.n + ' game' + (d.n === 1 ? '' : 's') + (thin ? ' \u00b7 low confidence' : '') + '|' + d.ovr.toFixed(1) + ' \u00b1 ' + d.sigma.toFixed(1)) + '"/>';
       s += '<text x="' + cx + '" y="' + (cy - 11) + '" fill="' + c + '" font-size="13" font-weight="700" text-anchor="middle"' + (thin ? ' fill-opacity="0.6"' : '') + '>' + d.ovr.toFixed(1) + '</text>';
       s += '<text x="' + cx + '" y="' + (H - bottom + 29) + '" fill="#5a6880" font-size="8.5" text-anchor="middle">' + d.n + ' game' + (d.n === 1 ? '' : 's') + '</text>';
     });
