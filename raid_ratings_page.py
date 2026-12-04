@@ -144,7 +144,7 @@ def build(con):
     # per-game values of every other era's own run, so a profile opened in that era recomputes from the numbers its rating used
     GX.clear()
     for label, (rr_, _p, _s) in runs.items():
-        if rr_['run_id'] == base:
+        if rr_['run_id'] == base or label in SITE_HIDE:
             continue
         d = collections.defaultdict(dict)
         for z in con.execute("SELECT game_id, player_key, z_comp, lobby_z, flag FROM z_scores WHERE run_id=? AND z_comp IS NOT NULL AND (flag IS NULL OR flag='late_join_suspect')", (rr_['run_id'],)).fetchall():
@@ -381,6 +381,7 @@ def outcome_models(con, run_id, resolve, rating_for_pk):
 
 
 
+SITE_HIDE = {'2025-2026'}      # scored for the Avian bot (its default era) but not an era on the site: the site lists each calendar year and all-years
 GX = {}      # era label -> player -> game id -> [z, lobby, discarded] from that era's own run (filled by build)
 
 
@@ -457,7 +458,10 @@ def export_stats_elo(rows, meta, gmeta, boards):
         print('index.html has no STATS ELO block; tab data not written')
         return None
     out, smeta = [], {}
-    for label, mt in meta.items():
+    site = [l for l in meta if l not in SITE_HIDE]
+    site.sort(key=lambda l: (0, -int(l)) if l.isdigit() else (1, 0))      # years, newest first, then all-years
+    for label in site:
+        mt = meta[label]
         per, tot = event_counts(gmeta, boards, mt['since'], mt['until'])
         smeta[label] = {'since': mt['since'], 'until': mt['until'], 'created': mt['created'], 'games_scored': mt['games'],
                         'players': mt['players'], 'ge5': mt['ge5'], 'ovr_mean': mt['ovr_mean'], 'ovr_sd': mt['ovr_sd'], 'ovr_cap': mt['ovr_cap'],
