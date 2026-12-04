@@ -52,7 +52,7 @@ Rules (all recorded in the run's params_json):
              the appearance-weighted average player sits at 0 (= OVR_MEAN).
              Shrinkage constants are re-estimated on y. ovr uses z_sos; the
              unadjusted ovr_unadj is kept for comparison.
-  OVR        OVR_MEAN + OVR_SD * z_shrunk / sd_between, capped at 96 (97+ is
+  OVR        OVR_MEAN + OVR_SD * z_shrunk / sd_between, capped at 98 (was 96 while 97+ was
              the hand-assigned all-time-great tier) with no floor. The scale is
              a convention (average lobby participant = OVR_MEAN); nothing from
              CombinedLists.csv OVR values enters the computation.
@@ -71,7 +71,7 @@ WINSOR_Z = 2.5
 PARTIAL_FRAC = 0.25          # under a quarter of the lobby median in BOTH kills and dmg: clearly not a full game
 OUTLIER_GAP = 2.0            # z below the median of the player's other games (about 3 within-player sd) -> late-join suspect
 OUTLIER_MIN_GAMES = 4        # the player needs this many scored games before one of them can be judged against the rest
-OVR_MEAN, OVR_SD, OVR_CLAMP = 80.0, 6.0, (-math.inf, 96.0)   # 97+ stays the hand-assigned all-time-great tier; no floor
+OVR_MEAN, OVR_SD, OVR_CLAMP = 80.0, 6.9, (-math.inf, 98.0)   # a_cemaster 2026-12-04: stretched 1.15 around 80 (was 6.0, cap 96) so the best current players read 97-98; no floor
 MIN_RATED_GAMES = 1
 
 

@@ -344,10 +344,10 @@ def scene_ovr(fig, t, D, ex, hist, out):
         xf = hist['ovr_unadj'] + (hist['ovr_final'] - hist['ovr_unadj']) * a2
         ax.scatter([xf], [0.5], s=300, color=A_COL, edgecolors=BG, linewidths=1.5, zorder=4)
         ax.text(xf, 0.05, f'OVR {hist["ovr_final"]:.1f}', color=A_COL, fontsize=15, ha='center', va='bottom', weight='bold', family=MONO)
-    txt(fig, 0.07, 0.80, f"OVR = {run['ovr_mean']:.0f} + {run['ovr_sd']:.0f} × z / {run['sd_b']:.3f}", size=17, mono=True, alpha=seg(t, 0.0, 0.15))
-    txt(fig, 0.07, 0.745, f"{run['sd_b']:.3f} is the between-player sd of the ratings, so one between-player sd is {run['ovr_sd']:.0f} OVR; "
+    txt(fig, 0.07, 0.80, f"OVR = {run['ovr_mean']:.0f} + {run['ovr_sd']:g} × z / {run['sd_b']:.3f}", size=17, mono=True, alpha=seg(t, 0.0, 0.15))
+    txt(fig, 0.07, 0.745, f"{run['sd_b']:.3f} is the between-player sd of the ratings, so one between-player sd is {run['ovr_sd']:g} OVR; "
         f"{run['ovr_mean']:.0f} is the average player in these lobbies, not a tier boundary. No floor; the top is clipped at {run['ovr_cap']:.0f}.", size=11.5, color=MUTED, alpha=seg(t, 0.0, 0.15), wrap=92)
-    txt(fig, 0.07, 0.40, f"= {run['ovr_mean']:.0f} + {run['ovr_sd']:.0f} × {sgn(hist['zsos'])} / {run['sd_b']:.3f} = {hist['ovr_final']:.1f}", size=15, mono=True, color=A_COL, alpha=a2)
+    txt(fig, 0.07, 0.40, f"= {run['ovr_mean']:.0f} + {run['ovr_sd']:g} × {sgn(hist['zsos'])} / {run['sd_b']:.3f} = {hist['ovr_final']:.1f}", size=15, mono=True, color=A_COL, alpha=a2)
     txt(fig, 0.07, 0.35, f"± {R['ovr_sigma']:.2f}: the standard error after {hist['n']} games", size=11, color=MUTED, alpha=a2)
     a3 = seg(t, 0.62, 0.9)
     if a3 > 0:
@@ -469,7 +469,7 @@ def scene_score(fig, t, D, ex, hist, out):
 def scene_chain(fig, t, D, ex, hist, out):
     chrome(fig, 6 if MODE == 'site' else 7, 'The whole chain', D)
     steps = [('board', 'kills and damage,\nnames only'), ('z in the room', f"{sgn(ex['zc'][ex['i']])} in the\nexample game"), ('all games', f"{hist['n']} games,\nmean {sgn(hist['z_mean'])}"),
-             ('room strength', f"adjusted mean\n{sgn(hist['y_mean'])}, joint fit"), ('rating', f"shrunk, centred\nz = {sgn(hist['zsos'])}"), ('OVR', f"{D['run']['ovr_mean']:.0f} + {D['run']['ovr_sd']:.0f}·z/{D['run']['sd_b']:.2f}\n= {hist['ovr_final']:.1f}")]
+             ('room strength', f"adjusted mean\n{sgn(hist['y_mean'])}, joint fit"), ('rating', f"shrunk, centred\nz = {sgn(hist['zsos'])}"), ('OVR', f"{D['run']['ovr_mean']:.0f} + {D['run']['ovr_sd']:g}·z/{D['run']['sd_b']:.2f}\n= {hist['ovr_final']:.1f}")]
     n = len(steps); x0, w, gap = 0.04, 0.135, 0.019
     for i, (h, s) in enumerate(steps):
         a = seg(t, 0.05 * i, 0.05 * i + 0.12)
