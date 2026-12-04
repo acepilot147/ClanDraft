@@ -1674,11 +1674,11 @@
       <input type="text" id="stats-search" placeholder="Search player or clan&hellip;" autocomplete="off">
     </div>
     <select id="stats-era" aria-label="Era"></select>
-    <select id="stats-games" aria-label="Minimum games">
-      <option value="1">1+ scored games</option>
-      <option value="5" selected>5+ scored games</option>
-      <option value="10">10+ scored games</option>
-      <option value="20">20+ scored games</option>
+    <select id="stats-games" aria-label="Minimum events">
+      <option value="1">1+ events</option>
+      <option value="5" selected>5+ events</option>
+      <option value="10">10+ events</option>
+      <option value="20">20+ events</option>
     </select>
     <select id="stats-tier" aria-label="Filter by tier">
       <option value="">All tiers</option>
@@ -3139,7 +3139,7 @@
   function statsFilter() {
     var q = sEls.search.value.trim().toLowerCase(), era = sEls.era.value, min = Number(sEls.games.value) || 1, tier = sEls.tier.value;
     return STATS_ROWS.filter(function (p) {
-      if (p.run !== era || p.games < min) return false;
+      if (p.run !== era || p.ev < min) return false;
       if (tier && p.tier !== tier) return false;
       if (q && p.name.toLowerCase().indexOf(q) === -1 && (p.clan || "").toLowerCase().indexOf(q) === -1) return false;
       return true;
