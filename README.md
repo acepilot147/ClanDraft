@@ -66,7 +66,7 @@ This repo includes a `render.yaml` blueprint for a static site with no build com
 
 ## STATS ELO tab (index.html)
 
-The STATS ELO tab on index.html is the data-only rating (raid_score.py over raids.sqlite) plus an event counter. Its eras are each calendar year plus all-years: after a rebuild run `python raid_score.py --label all-years`, then `python raid_score.py --since Y-01-01 --until Y-12-31 --label Y` for every year, then `--since 2025-01-01 --label 2025-2026` (the Avian bot's default era, hidden on the site by SITE_HIDE in raid_ratings_page.py). The scale is 80 + 6.9 per between-player spread, capped at 98.
+The STATS ELO tab on index.html is the data-only rating (raid_score.py over raids.sqlite) plus an event counter. Its eras are each calendar year plus all-years: after a rebuild run `python raid_score.py --label all-years`, then `python raid_score.py --since Y-01-01 --until Y-12-31 --label Y` for every year (the Avian bot defaults to the newest year). The scale is 80 + 6.53 per between-player spread (set so the best single-year rating reads 98.0), capped at 99.
 `python raid_ratings_page.py` writes its data: two marked blocks in index.html (`var STATS_ELO = ...; /* /STATS_ELO */`
 and `var STATS_META = ...; /* /STATS_META */`, which generate.js leaves alone), `stats_detail.js` (every scored game and
 every board, loaded by the tab the first time a profile is opened), `predict_data.json` for the Avian bot, and the

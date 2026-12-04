@@ -381,7 +381,7 @@ def outcome_models(con, run_id, resolve, rating_for_pk):
 
 
 
-SITE_HIDE = {'2025-2026'}      # scored for the Avian bot (its default era) but not an era on the site: the site lists each calendar year and all-years
+SITE_HIDE = set()                # era labels scored but not listed on the site (none now: the bot and the site both use year eras)
 GX = {}      # era label -> player -> game id -> [z, lobby, discarded] from that era's own run (filled by build)
 
 
@@ -512,7 +512,7 @@ def export_predict(rows, meta, resolve, mapstats, outcome):
     for r in rows:
         players.setdefault(r['run'], {})[r['name'].lower()] = {k: r[k] for k in keep}
     bundle = {'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
-              'default_run': '2025-2026' if '2025-2026' in meta else next(iter(meta)),
+              'default_run': max((l for l in meta if l.isdigit()), default=next(iter(meta))),      # the newest calendar year, as the site
               'runs': {label: {k: v for k, v in m.items() if k != 'gameq'} for label, m in meta.items()},
               'players': players, 'resolve': resolve, 'mapstats': mapstats, 'outcome': outcome, 'caps': CAPS, 'unrated_default': UNRATED_DEFAULT}
     with open(PREDICT_OUT, 'w', encoding='utf-8') as f:
