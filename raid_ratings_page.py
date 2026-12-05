@@ -401,10 +401,12 @@ def write_redirect():
     path = os.path.join(ROOT, 'ratings.html')
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write('<!DOCTYPE html>\n<html lang="en"><head><meta charset="UTF-8"><title>Raid Ratings</title>\n'
-                '<meta http-equiv="refresh" content="0; url=index.html#stats">\n'
-                '<link rel="canonical" href="index.html#stats"></head>\n'
+                '<link rel="canonical" href="/statelo">\n'
+                # the tab has its own address on the site (/statelo); a file:// copy has no such path, so it uses the hash
+                '<script>location.replace(location.protocol === "http:" || location.protocol === "https:" ? "/statelo" : "index.html#statelo");</script>\n'
+                '<noscript><meta http-equiv="refresh" content="0; url=index.html#statelo"></noscript></head>\n'
                 '<body style="background:#05060b;color:#8496ad;font-family:sans-serif;padding:40px">The ratings moved to the '
-                '<a href="index.html#stats" style="color:#64d1c1">STATS ELO tab</a>.</body></html>\n')
+                '<a href="index.html#statelo" style="color:#64d1c1">STATS ELO tab</a>.</body></html>\n')
     return path
 
 # ------------------------------------------------------------------ STATS ELO tab of index.html

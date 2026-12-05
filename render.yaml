@@ -7,6 +7,24 @@ services:
     buildCommand: "rm -rf RaidStats.csv Games.csv NudgeReport.csv Screenshots raids.sqlite raids.sqlite-wal raids.sqlite-shm"
     staticPublishPath: .
     pullRequestPreviewsEnabled: false
+    # One address per tab: each path serves the page, which opens the tab the path names (index.html reads
+    # location.pathname). If these are ignored the service is not synced to this file; see README "Addresses".
+    routes:
+      - type: rewrite
+        source: /draft
+        destination: /index.html
+      - type: rewrite
+        source: /tierlist
+        destination: /index.html
+      - type: rewrite
+        source: /teambuilder
+        destination: /index.html
+      - type: rewrite
+        source: /statelo
+        destination: /index.html
+      - type: rewrite
+        source: /howitworks
+        destination: /index.html
     # raids.sqlite is stored in Git LFS and is not part of the site: skip the download on deploy.
     envVars:
       - key: GIT_LFS_SKIP_SMUDGE
