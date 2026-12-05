@@ -35,3 +35,6 @@ await page.click('.card[data-pick="0"]');
 - The Draft's rating source is `draftSource` ("hand" / "stats", `setDraftSource(src)`), the Team Builder's is
   `teamSource` ("hand" / "stats:<era>", `setTeamSource(src)`); both persist in localStorage, so start checks from a
   fresh browser context.
+- Tabs have addresses. From `file://` open a tab with the hash (`index.html#statelo`, `#howitworks`, `#tierlist`,
+  `#teambuilder`; `#stats` and `#how` still work). Over http(s) the path decides (`/statelo`), which needs a server
+  that serves index.html for the five tab paths (render.yaml does this on the site).

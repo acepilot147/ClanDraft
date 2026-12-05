@@ -82,6 +82,18 @@ The Tier List and Stats ELO tables render their first 200 rows and load more as 
 button in the last row), so a sort click redraws in about 40 ms whatever the row count. On phones the tabs take their
 own row, wide tables scroll inside their shell with the Name column pinned, and the profile and board open full screen.
 
+## Addresses
+
+Each tab has its own path on the site: `/draft`, `/tierlist`, `/teambuilder`, `/statelo`, `/howitworks`. The bare root
+opens the Draft. index.html opens the tab named by the last path segment (else by the hash, else the Draft), pushes the
+tab's path when a tab is clicked and follows back / forward. A local `file://` copy uses the hash instead
+(`index.html#statelo`; the older `#stats` and `#how` still work), and `ratings.html` lands on `/statelo`.
+
+The host serves the page for those five paths through the rewrite routes in `render.yaml` (checked live on 2026-12-04:
+each path and its trailing-slash form return the page, an unknown path is a 404). The host matches case exactly, so
+`/StatElo` is a 404 even though the page itself would accept it. `stats_detail.js` and `explainer.mp4` are loaded from
+the site root, so a tab path cannot misplace them.
+
 ## STATS ELO tab (index.html)
 
 The STATS ELO tab on index.html is the data-only rating (raid_score.py over raids.sqlite) plus an event counter. Its eras are each calendar year plus all-years: after a rebuild run `python raid_score.py --label all-years`, then `python raid_score.py --since Y-01-01 --until Y-12-31 --label Y` for every year (the Avian bot defaults to the newest year). The scale is 80 + 6.53 per between-player spread (set so the best single-year rating reads 98.0), capped at 99.
