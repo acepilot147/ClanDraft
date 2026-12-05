@@ -78,6 +78,10 @@ one era). Both are remembered in the browser; the Tier List always shows the han
 
 The pools are built in the page from the STATS ELO data block, so `python raid_ratings_page.py` refreshes them.
 
+The Tier List and Stats ELO tables render their first 200 rows and load more as the table is scrolled (or from the
+button in the last row), so a sort click redraws in about 40 ms whatever the row count. On phones the tabs take their
+own row, wide tables scroll inside their shell with the Name column pinned, and the profile and board open full screen.
+
 ## STATS ELO tab (index.html)
 
 The STATS ELO tab on index.html is the data-only rating (raid_score.py over raids.sqlite) plus an event counter. Its eras are each calendar year plus all-years: after a rebuild run `python raid_score.py --label all-years`, then `python raid_score.py --since Y-01-01 --until Y-12-31 --label Y` for every year (the Avian bot defaults to the newest year). The scale is 80 + 6.53 per between-player spread (set so the best single-year rating reads 98.0), capped at 99.
