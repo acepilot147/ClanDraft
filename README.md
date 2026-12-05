@@ -64,6 +64,20 @@ This repo includes a `render.yaml` blueprint for a static site with no build com
 1. On [Render](https://dashboard.render.com/), choose **New > Blueprint** and point it at this repo, or
 2. Choose **New > Static Site**, set the build command to empty, and the publish directory to `.`.
 
+## Rating source: Hand list or Stats ELO (Draft, Team Builder)
+
+The Draft header has a Hand list / Stats ELO switch and the Team Builder has a source select (Hand list, or Stats ELO for
+one era). Both are remembered in the browser; the Tier List always shows the hand list.
+
+- Draft on Stats ELO: one card per player per calendar year with 10+ scored games that year, the rating rounded to a
+  whole number and the tier taken from that number, so the Gauntlet maths is unchanged. Leader class, cheater, RCL and
+  one-trick flags are carried over from the hand-list entry of the same name. Switching starts a new run.
+- Team Builder on Stats ELO: every rated player of the chosen era, to one decimal (rows under 5 scored games are dimmed).
+  Switching keeps the picked names and re-rates them; a name the source does not rate stays as unrated and is left out
+  of the team power.
+
+The pools are built in the page from the STATS ELO data block, so `python raid_ratings_page.py` refreshes them.
+
 ## STATS ELO tab (index.html)
 
 The STATS ELO tab on index.html is the data-only rating (raid_score.py over raids.sqlite) plus an event counter. Its eras are each calendar year plus all-years: after a rebuild run `python raid_score.py --label all-years`, then `python raid_score.py --since Y-01-01 --until Y-12-31 --label Y` for every year (the Avian bot defaults to the newest year). The scale is 80 + 6.53 per between-player spread (set so the best single-year rating reads 98.0), capped at 99.

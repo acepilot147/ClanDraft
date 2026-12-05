@@ -1304,6 +1304,13 @@
   .seg button small { color: var(--faint); margin-left: 6px; letter-spacing: 0; }
   .seg .seg-cmp { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); margin-left: 10px; }
   .seg .seg-cmp b { font-size: 12px; font-weight: 700; letter-spacing: 0; }
+  /* rating source: Hand list / Stats ELO (the Draft header switch; the Team Builder uses a select) */
+  .panel > header .src-seg { margin: 0 auto 0 14px; gap: 4px; flex-wrap: nowrap; }
+  .panel > header .src-seg button { padding: 5px 9px; white-space: nowrap; }
+  @media (max-width: 700px) {
+    .panel > header .src-seg { margin-left: 8px; }
+    .panel > header .src-seg button { font-size: 8px; letter-spacing: 0.7px; padding: 6px 7px; }
+  }
   .back { all: unset; cursor: pointer; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; display: inline-block; }
   .back:hover { color: var(--cyan); }
   .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--faint); margin-bottom: 14px; }
@@ -1561,7 +1568,7 @@
     <button type="button" class="tab" id="tab-how" aria-pressed="false">How it works</button>
   </nav>
   <div class="top-right">
-    <div class="src">Combined clanner lists 2016&ndash;2026 &middot; <span id="pool-size"></span> players</div>
+    <div class="src"><span id="pool-src">Combined clanner lists 2016&ndash;2026</span> &middot; <span id="pool-size"></span> players</div>
     <button type="button" class="tab gear" id="btn-settings" aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings">&#9881;</button>
     <div class="settings-pop" id="settings-pop" hidden>
       <div class="pop-title">Settings</div>
@@ -1599,6 +1606,10 @@
   <section class="panel draft" aria-label="Draft">
     <header>
       <h1>Draft</h1>
+      <div class="seg src-seg" id="draft-source" role="group" aria-label="Rating source">
+        <button type="button" data-src="hand" class="on" aria-pressed="true" title="The combined hand-rated clanner lists">Hand list</button>
+        <button type="button" data-src="stats" aria-pressed="false" title="Scoreboard ratings: one card per player per year with 10+ scored games">Stats ELO</button>
+      </div>
       <span class="stat" id="reroll-stat">1 / 1 REROLLS</span>
     </header>
     <div class="stage" id="stage"></div>
@@ -1645,6 +1656,9 @@
       <input type="text" id="team-search" placeholder="Type a player name&hellip;" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="team-suggest">
       <div class="suggest" id="team-suggest" hidden></div>
     </div>
+    <select id="team-source" aria-label="Rating source">
+      <option value="hand">Hand list</option>
+    </select>
     <button type="button" class="btn-add" id="team-add">+ Add Player</button>
     <button type="button" class="btn-clear" id="team-clear">Clear Team</button>
   </div>
@@ -1729,6 +1743,18 @@
     p.color = TIER_COLOR[p.tier.charAt(0)] || TIER_COLOR.D;
   });
 
+  /* Rating source for the draft and its Gauntlet: the hand list (PLAYERS) or the Stats ELO ratings. The Stats pool is
+     built further down, once the STATS ELO data has been read (see "rating sources"); until then the hand list is
+     active, so a saved Stats ELO choice takes effect at the end of this script, before the first paint. */
+  var DRAFT_SRC_KEY = "clanDraftRatingSource";
+  var STATS_DRAFT_MIN_GAMES = 10;
+  var draftSource = "hand";
+  var STATS_DRAFT_POOL = null;       // one card per player per calendar year with STATS_DRAFT_MIN_GAMES+ scored games
+  var STATS_DRAFT_BEST = {};         // lower-case name -> that player's highest-rated card
+  function draftPool() {
+    return draftSource === "stats" && STATS_DRAFT_POOL ? STATS_DRAFT_POOL : PLAYERS;
+  }
+
   var slots = [null, null, null, null, null];
   var leaderIdx = null;
   var roll = null;
@@ -1746,10 +1772,19 @@
     return blindMode && openCount() > 0;
   }
 
-  // PLAYERS has one entry per yearly variation; the header counts people.
-  var uniqueNames = {};
-  PLAYERS.forEach(function (p) { uniqueNames[p.name] = true; });
-  document.getElementById("pool-size").textContent = Object.keys(uniqueNames).length;
+  // The pool has one entry per yearly variation; the header counts people.
+  function renderPoolLabel() {
+    var uniqueNames = {}, lo = Infinity, hi = -Infinity;
+    draftPool().forEach(function (p) {
+      uniqueNames[p.name] = true;
+      if (p.year) { lo = Math.min(lo, p.year); hi = Math.max(hi, p.year); }
+    });
+    document.getElementById("pool-size").textContent = Object.keys(uniqueNames).length;
+    document.getElementById("pool-src").innerHTML = draftPool() === PLAYERS
+      ? "Combined clanner lists 2016&ndash;2026"
+      : "Stats ELO by year " + lo + "&ndash;" + hi + ", " + STATS_DRAFT_MIN_GAMES + "+ scored games";
+  }
+  renderPoolLabel();
 
   function lockedNames() {
     var s = {};
@@ -1758,7 +1793,7 @@
   }
   function availablePool() {
     var taken = lockedNames();
-    return PLAYERS.filter(function (p) { return !taken[p.name]; });
+    return draftPool().filter(function (p) { return !taken[p.name]; });
   }
   // The pool holds every yearly variation of a player. A draw gives each
   // person equal odds no matter how many variations they have: pick n
@@ -1864,6 +1899,41 @@
     rerollsLeft = REROLLS_MAX;
     gauntlet = null;
     render();
+  }
+  // Switching the rating source swaps the whole pool, so it always starts a new run.
+  function renderDraftSource() {
+    var btns = document.querySelectorAll("#draft-source button[data-src]");
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute("data-src") === draftSource;
+      btns[i].classList.toggle("on", on);
+      btns[i].setAttribute("aria-pressed", String(on));
+    }
+    renderPoolLabel();
+  }
+  function setDraftSource(src, silent) {
+    if (picking) return;
+    if (src !== "stats" || !STATS_DRAFT_POOL || !STATS_DRAFT_POOL.length) src = "hand";
+    draftSource = src;
+    if (!silent) { try { localStorage.setItem(DRAFT_SRC_KEY, src); } catch (e) {} }
+    renderDraftSource();
+    newRun();
+  }
+  document.getElementById("draft-source").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-src]");
+    if (!btn || btn.disabled || btn.getAttribute("data-src") === draftSource) return;
+    setDraftSource(btn.getAttribute("data-src"));
+  });
+  // A forced Gauntlet pick (resolved against the hand list at load) as the active source rates them: their best
+  // Stats ELO card when they have one, keeping the entry's own non-rating attributes; otherwise the entry itself.
+  function sourceEntry(p) {
+    if (!p || draftPool() === PLAYERS) return p;
+    var card = STATS_DRAFT_BEST[p.name.toLowerCase()];
+    if (!card) return p;
+    var c = {};
+    for (var k in card) c[k] = card[k];
+    ["leader", "cheater", "rcl", "oneTrick"].forEach(function (k) { if (p[k] && !c[k]) c[k] = p[k]; });
+    if (!c.clan && p.clan) c.clan = p.clan;
+    return c;
   }
   function toggleLeader(i) {
     if (!slots[i]) return;
@@ -2278,18 +2348,18 @@
       : [];
     var team = [];
     var used = {};
-    forced.concat(ev.pins).forEach(function (p) {
+    forced.concat(ev.pins).map(sourceEntry).forEach(function (p) {
       if (team.length < 5 && p && !used[p.name]) { team.push(p); used[p.name] = true; }
     });
     // Scrim squads always bring at least one S-tier-or-better player.
     function isStrong(p) { return p.tier === "S" || p.tier === "S+" || p.tier === "X"; }
     if (ev.type === "scrim" && team.length < 5 && !team.some(isStrong)) {
-      sample(PLAYERS.filter(function (p) {
+      sample(draftPool().filter(function (p) {
         return !used[p.name] && !myNames[p.name] && isStrong(p);
       }), 1).forEach(function (p) { team.push(p); used[p.name] = true; });
     }
     function poolWhere(useClan, useTiers) {
-      return PLAYERS.filter(function (p) {
+      return draftPool().filter(function (p) {
         if (used[p.name] || myNames[p.name]) return false;
         if (useClan && ev.type === "raid" && !clanMatches(ev.base, p)) return false;
         if (useTiers && ev.tiers.length && ev.tiers.indexOf(p.tier) === -1) return false;
@@ -2859,6 +2929,59 @@
     });
   })();
 
+  /* Rating source for the team: the hand list (TEAM_POOL) or one Stats ELO era ("stats:<era>"): every rated player of
+     that era, to one decimal. The picked names survive a switch and are re-rated from the new source; a name the
+     source does not rate stays in the table as unrated and is left out of the team power. */
+  var TEAM_SRC_KEY = "clanDraftTeamSource";
+  var teamSource = "hand";
+  var STATS_TEAM_POOLS = {};         // era -> entries, built on first use
+  var TEAM_CHEATERS = {};
+  PLAYERS.forEach(function (p) { if (p.cheater) TEAM_CHEATERS[p.name.toLowerCase()] = true; });
+  function teamPool() {
+    if (teamSource === "hand") return TEAM_POOL;
+    var era = teamSource.slice(6);
+    if (!STATS_TEAM_POOLS[era]) {
+      var year = /^[0-9]{4}$/.test(era) ? Number(era) : null;
+      STATS_TEAM_POOLS[era] = STATS_ROWS.filter(function (r) { return r.run === era && r.name; }).map(function (r) {
+        var p = { name: r.name, ovr: r.ovr, tier: tierOf(r.ovr), clan: r.clan || "", year: year, yearLabel: era, games: r.games, stats: true };
+        if (TEAM_CHEATERS[r.name.toLowerCase()]) p.cheater = true;
+        return p;
+      });
+    }
+    return STATS_TEAM_POOLS[era];
+  }
+  // exact name first, then case-insensitive (the two sources do not always spell a name the same way)
+  function teamLookup(name) {
+    var pool = teamPool();
+    if (!pool._byName) {
+      pool._byName = {}; pool._byLower = {};
+      pool.forEach(function (p) {
+        pool._byName[p.name] = p;
+        var k = p.name.toLowerCase();
+        if (!pool._byLower[k] || p.ovr > pool._byLower[k].ovr) pool._byLower[k] = p;
+      });
+    }
+    return pool._byName[name] || pool._byLower[name.toLowerCase()] || null;
+  }
+  function unratedPick(name) {
+    return { name: name, ovr: null, tier: "", clan: "", year: null, unrated: true };
+  }
+  function teamOvrText(p) {
+    return p.ovr === null || p.ovr === undefined ? "&mdash;" : p.stats ? p.ovr.toFixed(1) : String(p.ovr);
+  }
+  function setTeamSource(src, silent) {
+    if (src !== "hand" && !(src.indexOf("stats:") === 0 && STATS_META && STATS_META[src.slice(6)])) src = "hand";
+    teamSource = src;
+    if (!silent) { try { localStorage.setItem(TEAM_SRC_KEY, src); } catch (e) {} }
+    document.getElementById("team-source").value = src;
+    var seen = {};
+    teamPicks = teamPicks.map(function (p) { return teamLookup(p.name) || unratedPick(p.name); })
+      .filter(function (p) { if (seen[p.name]) return false; seen[p.name] = true; return true; });
+    tEls.search.value = "";
+    closeSuggest();
+    renderTeam();
+  }
+
   var teamPicks = [];
   var suggestIdx = -1;
 
@@ -2893,7 +3016,7 @@
     var q = tEls.search.value.trim().toLowerCase();
     if (!q) return [];
     var starts = [], contains = [];
-    TEAM_POOL.forEach(function (p) {
+    teamPool().forEach(function (p) {
       if (teamHas(p.name)) return;
       var at = p.name.toLowerCase().indexOf(q);
       if (at === 0) starts.push(p);
@@ -2926,10 +3049,11 @@
         html += '<span class="tier-pill" style="color:' + color + '">' + esc(p.tier) + "</span>";
         html += '<span class="s-name">' + esc(p.name) + "</span>";
         var meta = [];
-        if (p.year) meta.push(p.year);
+        if (p.yearLabel || p.year) meta.push(p.yearLabel || p.year);
         if (p.clan) meta.push(p.clan);
+        if (p.stats) meta.push(p.games + " game" + (p.games === 1 ? "" : "s"));
         html += '<span class="s-meta">' + esc(meta.join(" · ")) + "</span>";
-        html += '<span class="s-ovr" style="color:' + color + '">' + p.ovr + "</span>";
+        html += '<span class="s-ovr" style="color:' + color + '">' + teamOvrText(p) + "</span>";
         html += "</button>";
       });
     }
@@ -2963,12 +3087,17 @@
   function sortTeamRows(rows) {
     var col = TEAM_COLUMNS.filter(function (c) { return c.key === teamSortKey; })[0];
     var getVal = col.sortFn || function (p) { return p[teamSortKey]; };
+    var ov = function (p) { return p.ovr === null || p.ovr === undefined ? -1 : p.ovr; };
     return rows.slice().sort(function (a, b) {
+      // an unrated pick sorts last whatever the direction, except by name
+      if (teamSortKey !== "name" && !!a.unrated !== !!b.unrated) return a.unrated ? 1 : -1;
       var av = getVal(a), bv = getVal(b);
-      if (typeof av === "string") { av = av.toLowerCase(); bv = bv.toLowerCase(); }
+      if (av === null || av === undefined) av = typeof bv === "string" ? "" : -Infinity;
+      if (bv === null || bv === undefined) bv = typeof av === "string" ? "" : -Infinity;
+      if (typeof av === "string") { av = av.toLowerCase(); bv = String(bv).toLowerCase(); }
       if (av < bv) return -1 * teamSortDir;
       if (av > bv) return 1 * teamSortDir;
-      return b.ovr - a.ovr;
+      return ov(b) - ov(a);
     });
   }
 
@@ -2981,29 +3110,33 @@
       return;
     }
     var rows = sortTeamRows(teamPicks);
-    var html = "", sum = 0;
+    var html = "", sum = 0, rated = 0;
     rows.forEach(function (p, i) {
-      sum += p.ovr;
-      var color = TIER_COLOR[p.tier.charAt(0)] || TIER_COLOR.D;
-      html += "<tr>";
+      var un = !!p.unrated;
+      if (!un) { sum += p.ovr; rated++; }
+      var color = un ? "var(--faint)" : (TIER_COLOR[p.tier.charAt(0)] || TIER_COLOR.D);
+      html += "<tr" + (un ? ' class="unrated"' : p.stats && p.games < 5 ? ' class="dim"' : "") + ">";
       html += '<td class="rank">' + (i + 1) + "</td>";
-      html += '<td class="ovr" style="color:' + color + '">' + p.ovr + "</td>";
-      html += '<td class="tier"><span class="tier-pill" style="color:' + color + '">' + esc(p.tier) + "</span></td>";
+      html += '<td class="ovr" style="color:' + color + '">' + teamOvrText(p) + "</td>";
+      html += '<td class="tier"><span class="tier-pill" style="color:' + color + '">' + (un ? "&mdash;" : esc(p.tier)) + "</span></td>";
       html += '<td class="name">' + esc(p.name);
       if (p.cheater) html += '<span class="cheat-chip">CHEATER</span>';
       html += "</td>";
-      html += '<td class="year">' + (p.year || "&mdash;") + "</td>";
+      html += '<td class="year">' + (p.yearLabel || p.year || "&mdash;") + "</td>";
       html += '<td class="clan' + (p.clan ? "" : " empty") + '">' + (p.clan ? esc(p.clan) : "&mdash;") + "</td>";
       html += '<td><button type="button" class="btn-remove" data-name="' + esc(p.name) + '" aria-label="Remove ' + esc(p.name) + '">&times;</button></td>';
       html += "</tr>";
     });
     tEls.body.innerHTML = html;
-    var avg = Math.round(sum / rows.length);
+    // team power: the mean OVR of the rated picks (a whole number on the hand list, one decimal on Stats ELO)
+    var unratedN = rows.length - rated;
+    var avg = !rated ? "&mdash;" : teamSource === "hand" ? String(Math.round(sum / rated)) : (sum / rated).toFixed(1);
     tEls.count.innerHTML = "<b>" + rows.length + "</b> player" + (rows.length === 1 ? "" : "s") +
-      " &middot; team power <b>" + avg + "</b>";
+      " &middot; team power <b>" + avg + "</b>" +
+      (unratedN ? " &middot; <b>" + unratedN + "</b> unrated in this source, not in the average" : "");
     tEls.summary.hidden = false;
     tEls.statSize.textContent = rows.length;
-    tEls.statPower.textContent = avg;
+    tEls.statPower.innerHTML = avg;
   }
 
   function addTeamPlayer(p) {
@@ -3045,7 +3178,7 @@
     var btn = e.target.closest("button[data-name]");
     if (!btn) return;
     var name = btn.getAttribute("data-name");
-    addTeamPlayer(TEAM_POOL.filter(function (p) { return p.name === name; })[0]);
+    addTeamPlayer(teamLookup(name));
   });
   tEls.body.addEventListener("click", function (e) {
     var btn = e.target.closest(".btn-remove");
@@ -3086,6 +3219,69 @@
     var ya = /^[0-9]{4}$/.test(a), yb = /^[0-9]{4}$/.test(b);
     return ya && yb ? Number(b) - Number(a) : ya ? -1 : yb ? 1 : 0;
   });
+  /* ---------- rating sources: the Stats ELO pools for the Draft and the Team Builder ----------
+     Draft: one card per player per calendar-year era with STATS_DRAFT_MIN_GAMES+ scored games (the hand list's shape,
+     a yearly variation each), OVR rounded to a whole number and the tier taken from that number, so the game's
+     whole-number maths is unchanged. Non-rating attributes (leader class, cheater, RCL, one-trick) come from the
+     hand-list entry of the same name, as does the clan when the Stats row has none. */
+  (function () {
+    var hand = {}, handLower = {};
+    PLAYERS.forEach(function (p) {
+      var h = hand[p.name] || (hand[p.name] = { rcl: {}, clanYear: -1 });
+      if (p.leader) h.leader = p.leader;
+      if (p.cheater) h.cheater = true;
+      if (p.oneTrick) h.oneTrick = p.oneTrick;
+      if (p.rcl) h.rcl[p.year] = true;
+      if (p.clan && (p.year || 0) > h.clanYear) { h.clan = p.clan; h.clanYear = p.year || 0; }
+      handLower[p.name.toLowerCase()] = h;
+    });
+    var oneTricks = {};
+    ONE_TRICKS.forEach(function (n) { oneTricks[n.toLowerCase()] = true; });
+    var pool = [], best = {};
+    STATS_ROWS.forEach(function (r) {
+      if (!r.name || !/^[0-9]{4}$/.test(r.run) || r.games < STATS_DRAFT_MIN_GAMES) return;
+      var key = r.name.toLowerCase(), h = hand[r.name] || handLower[key];
+      var ovr = Math.round(r.ovr), tier = tierOf(ovr), year = Number(r.run);
+      var p = { name: r.name, ovr: ovr, tier: tier, clan: r.clan || (h && h.clan) || "", year: year,
+                stats: true, rating: r.ovr, games: r.games, color: TIER_COLOR[tier.charAt(0)] || TIER_COLOR.D };
+      if (h) {
+        if (h.leader) p.leader = h.leader;
+        if (h.cheater) p.cheater = true;
+        if (h.oneTrick) p.oneTrick = h.oneTrick;
+        if (h.rcl[year]) p.rcl = true;
+      }
+      if (!p.oneTrick && oneTricks[key]) p.oneTrick = 1;
+      pool.push(p);
+      if (!best[key] || p.ovr > best[key].ovr || (p.ovr === best[key].ovr && p.year > best[key].year)) best[key] = p;
+    });
+    STATS_DRAFT_POOL = pool;
+    STATS_DRAFT_BEST = best;
+    var saved = null;
+    if (!pool.length) {
+      document.querySelector('#draft-source button[data-src="stats"]').disabled = true;
+    } else {
+      try { saved = localStorage.getItem(DRAFT_SRC_KEY); } catch (e) {}
+      if (saved === "stats") setDraftSource("stats", true);
+    }
+
+    // Team Builder: Hand list, then one Stats ELO option per era (STATS_ERAS is years newest first, then all-years)
+    var sel = document.getElementById("team-source");
+    STATS_ERAS.forEach(function (e) {
+      var o = document.createElement("option");
+      o.value = "stats:" + e;
+      o.textContent = "Stats ELO · " + e;
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change", function () { setTeamSource(this.value); });
+    saved = null;
+    try { saved = localStorage.getItem(TEAM_SRC_KEY); } catch (e) {}
+    if (saved && saved.indexOf("stats:") === 0 && STATS_ERAS.length) {
+      // a saved era that no longer exists falls back to the newest year
+      var era = saved.slice(6), ok = !!STATS_META[era];
+      setTeamSource("stats:" + (ok ? era : STATS_ERAS[0]), ok);
+    }
+  })();
+
   function statsMapSort(k) { return function (p) { return p[k] === null || p[k] === undefined ? -Infinity : p[k]; }; }
   var STATS_COLUMNS = [
     { key: "ovr",   label: "OVR",       numeric: true },
